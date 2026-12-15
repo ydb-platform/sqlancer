@@ -46,6 +46,7 @@ import sqlancer.questdb.QuestDBProvider;
 import sqlancer.spark.SparkProvider;
 import sqlancer.sqlite3.SQLite3Provider;
 import sqlancer.tidb.TiDBProvider;
+import sqlancer.ydb.YDBProvider;
 import sqlancer.yugabyte.ycql.YCQLProvider;
 import sqlancer.yugabyte.ysql.YSQLProvider;
 
@@ -831,6 +832,7 @@ public final class Main {
             providers.add(new TiDBProvider());
             providers.add(new YCQLProvider());
             providers.add(new YSQLProvider());
+            providers.add(new YDBProvider());
         }
     }
 

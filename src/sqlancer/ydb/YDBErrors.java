@@ -1,0 +1,127 @@
+package sqlancer.ydb;
+
+import java.util.EnumSet;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+
+import sqlancer.common.query.ExpectedErrors;
+import tech.ydb.core.StatusCode;
+import tech.ydb.jdbc.exception.YdbStatusable;
+
+/**
+ * The single catalog of the errors the provider expects from YDB.
+ *
+ * <p>
+ * Rules: every entry is an exact substring of a real error message, with its source (a documentation page or an
+ * observation on YDB) in a comment next to it. Broad patterns that would swallow a real bug ("Error", "Internal error",
+ * "Unexpected", a bare status code such as GENERIC_ERROR) are not allowed. One entry is one line.
+ * </p>
+ *
+ * <p>
+ * Transient states of the shared database are not expected errors: they are recognised by their status code (see
+ * {@link #isTransient(StatusCode)}), and the statement is skipped through IgnoreMeException by {@link YDBConnection},
+ * instead of being matched against message text.
+ * </p>
+ */
+public final class YDBErrors {
+
+    /**
+     * Status codes of transient states. Sources: the YDB documentation on server status codes
+     * (core/reference/ydb-sdk/ydb-status-codes.md: ABORTED, UNAVAILABLE, OVERLOADED, BAD_SESSION, SESSION_EXPIRED are
+     * retryable, UNDETERMINED is conditionally retryable) and the retry policy of the YDB Java SDK the JDBC driver is
+     * built on (tech.ydb.core.StatusCode RETRYABLE_STATUSES and IDEMPOTENT_RETRYABLE_STATUSES, plus TIMEOUT and the
+     * client deadlines, which the driver's ExceptionFactory reports as transient SQL exceptions). A statement that
+     * fails with one of them may or may not have taken effect, so it is skipped and not retried. One status is one
+     * line.
+     */
+    private static final Set<StatusCode> TRANSIENT = EnumSet.noneOf(StatusCode.class);
+    private static final AtomicLong TRANSPORT_UNAVAILABLE = new AtomicLong();
+
+    static {
+        TRANSIENT.add(StatusCode.ABORTED);
+        TRANSIENT.add(StatusCode.UNAVAILABLE);
+        TRANSIENT.add(StatusCode.OVERLOADED);
+        TRANSIENT.add(StatusCode.BAD_SESSION);
+        TRANSIENT.add(StatusCode.SESSION_EXPIRED);
+        TRANSIENT.add(StatusCode.SESSION_BUSY);
+        TRANSIENT.add(StatusCode.TIMEOUT);
+        TRANSIENT.add(StatusCode.UNDETERMINED);
+        TRANSIENT.add(StatusCode.TRANSPORT_UNAVAILABLE);
+        TRANSIENT.add(StatusCode.CLIENT_RESOURCE_EXHAUSTED);
+        TRANSIENT.add(StatusCode.CLIENT_CANCELLED);
+        TRANSIENT.add(StatusCode.CLIENT_INTERNAL_ERROR);
+        TRANSIENT.add(StatusCode.CLIENT_DEADLINE_EXCEEDED);
+        TRANSIENT.add(StatusCode.CLIENT_DEADLINE_EXPIRED);
+    }
+
+    private YDBErrors() {
+    }
+
+    /**
+     * Errors of generated expressions (WHERE predicates and the SELECTs of the oracles). One entry is one line:
+     * <code>errors.add("exact substring"); // source</code>.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addExpressionErrors(ExpectedErrors errors) {
+        // none yet: the expression generator is typed and only builds expressions that type-check
+    }
+
+    /**
+     * Errors of CREATE TABLE.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addCreateTableErrors(ExpectedErrors errors) {
+        // none yet: key and PARTITION BY HASH columns only use the types YDBDataType.isKeyType allows
+    }
+
+    /**
+     * Errors of UPSERT and other writes.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addWriteErrors(ExpectedErrors errors) {
+        // none yet: literals have exactly the column type, NULL goes only into Optional columns, and every NOT NULL
+        // column is written
+    }
+
+    public static boolean isTransient(StatusCode code) {
+        if (code == StatusCode.TRANSPORT_UNAVAILABLE) {
+            TRANSPORT_UNAVAILABLE.incrementAndGet();
+        }
+        return TRANSIENT.contains(code);
+    }
+
+    /**
+     * How many TRANSPORT_UNAVAILABLE statuses {@link #isTransient(StatusCode)} has seen, also through
+     * {@link #isTransient(Throwable)}: the client could not reach the database. Such a statement is skipped as
+     * transient; a test against a local database can require that there was none.
+     *
+     * @return the number of TRANSPORT_UNAVAILABLE statuses so far
+     */
+    public static long getTransportUnavailableCount() {
+        return TRANSPORT_UNAVAILABLE.get();
+    }
+
+    /**
+     * Whether an exception, or one of its causes, is a YDB error with a transient status code.
+     *
+     * @param t
+     *            the exception
+     *
+     * @return whether the statement that threw it should be skipped
+     */
+    public static boolean isTransient(Throwable t) {
+        for (Throwable current = t; current != null; current = current.getCause()) {
+            if (current instanceof YdbStatusable && isTransient(((YdbStatusable) current).getStatus().getCode())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+}
