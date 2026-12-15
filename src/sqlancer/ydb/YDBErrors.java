@@ -177,6 +177,57 @@ public final class YDBErrors {
         errors.add("Cascade compaction is not supported for column tables"); // observed on YDB
     }
 
+    /**
+     * Errors of INSERT: a key that is already in the table, or a key repeated inside one INSERT (row tables). Only
+     * INSERT statements get them; UPSERT and REPLACE overwrite.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addInsertErrors(ExpectedErrors errors) {
+        errors.add("Conflict with existing key"); // core/yql/reference/syntax/insert_into.md (PRECONDITION_FAILED),
+                                                  // observed on YDB
+    }
+
+    /**
+     * Errors of one statement or one transaction that writes and also reads or writes tables of the other store kind (a
+     * row and a column table). Only statements and transactions that mix the kinds on purpose get it.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addMixedStoreWriteErrors(ExpectedErrors errors) {
+        // core/yql/reference/_includes/limitation-column-row-in-read-only-tx.md, observed on YDB
+        errors.add(
+                "Write transactions that use both row-oriented and column-oriented tables are disabled at current time");
+    }
+
+    /**
+     * Errors of a write inside a read-only transaction. Only the transactions that try it on purpose get it.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addTransactionErrors(ExpectedErrors errors) {
+        errors.add("can't be performed in read only transaction"); // core/concepts/_includes/transactions.md (Snapshot
+                                                                   // Read-Only: writes are not allowed), observed on
+                                                                   // YDB
+    }
+
+    /**
+     * Errors of the oracles' own reads (COUNT(*), whole-table SELECT): the node has no memory left for the query in its
+     * Resource Manager pool. The read is a plain SELECT of a small table, so the error says nothing about its result;
+     * it was observed only right after a database node was lost. Only oracle reads get it, never generated statements.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addOracleReadErrors(ExpectedErrors errors) {
+        errors.add("Not enough resources to execute query"); // PRECONDITION_FAILED, observed on YDB; query pool of the
+                                                             // node:
+                                                             // core/reference/configuration/memory_controller_config.md
+    }
+
     public static boolean isTransient(StatusCode code) {
         if (code == StatusCode.TRANSPORT_UNAVAILABLE) {
             TRANSPORT_UNAVAILABLE.incrementAndGet();

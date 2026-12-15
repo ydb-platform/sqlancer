@@ -8,7 +8,9 @@ import sqlancer.common.oracle.CompositeTestOracle;
 import sqlancer.common.oracle.NoRECOracle;
 import sqlancer.common.oracle.TestOracle;
 import sqlancer.common.query.ExpectedErrors;
+import sqlancer.ydb.oracle.YDBDmlOracle;
 import sqlancer.ydb.oracle.YDBOracleGenerator;
+import sqlancer.ydb.oracle.YDBReadModesOracle;
 import sqlancer.ydb.oracle.YDBTLPAggregateOracle;
 import sqlancer.ydb.oracle.YDBTLPDistinctOracle;
 import sqlancer.ydb.oracle.YDBTLPGroupByOracle;
@@ -78,6 +80,23 @@ public enum YDBOracleFactory implements OracleFactory<YDBGlobalState> {
                 }
             }
             return new YDBTwinOracle(globalState);
+        }
+    },
+    DML {
+        @Override
+        public TestOracle<YDBGlobalState> create(YDBGlobalState globalState) throws SQLException {
+            return new YDBDmlOracle(globalState);
+        }
+
+        @Override
+        public boolean changesData() {
+            return true;
+        }
+    },
+    READ_MODES {
+        @Override
+        public TestOracle<YDBGlobalState> create(YDBGlobalState globalState) throws SQLException {
+            return new YDBReadModesOracle(globalState);
         }
     };
 
