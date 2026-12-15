@@ -1,10 +1,8 @@
 package sqlancer.ydb.gen;
 
-import sqlancer.IgnoreMeException;
 import sqlancer.Randomly;
 import sqlancer.common.query.ExpectedErrors;
 import sqlancer.common.query.SQLQueryAdapter;
-import sqlancer.ydb.YDBBugs;
 import sqlancer.ydb.YDBErrors;
 import sqlancer.ydb.YDBGlobalState;
 import sqlancer.ydb.YDBSchema.YDBColumn;
@@ -39,8 +37,7 @@ public final class YDBAlterColumnGenerator {
      * @return the statement
      */
     public static SQLQueryAdapter addColumn(YDBGlobalState globalState) {
-        YDBTable table = globalState.getSchema()
-                .getRandomTableOrBailout(t -> t.getColumns().size() < MAX_COLUMNS && !isCrashingColumnTable(t));
+        YDBTable table = globalState.getSchema().getRandomTableOrBailout(t -> t.getColumns().size() < MAX_COLUMNS);
         YDBDataType type = YDBDataType.getRandom();
         StringBuilder sb = new StringBuilder(alterTable(globalState, table));
         sb.append(" ADD COLUMN ").append(table.getFreeColumnName()).append(' ').append(type.getYqlName());
@@ -70,14 +67,10 @@ public final class YDBAlterColumnGenerator {
      * @return the statement
      */
     public static SQLQueryAdapter dropColumn(YDBGlobalState globalState) {
-        YDBTable table = globalState.getSchema().getRandomTableOrBailout(
-                t -> !isCrashingColumnTable(t) && t.getColumns().stream().anyMatch(c -> !c.isPrimaryKey()));
+        YDBTable table = globalState.getSchema()
+                .getRandomTableOrBailout(t -> t.getColumns().stream().anyMatch(c -> !c.isPrimaryKey()));
         YDBColumn column = table.getRandomColumnOrBailout(c -> !c.isPrimaryKey());
         return new SQLQueryAdapter(alterTable(globalState, table) + " DROP COLUMN " + column.getName(), errors(), true);
-    }
-
-    private static boolean isCrashingColumnTable(YDBTable table) {
-        return YDBBugs.alterColumnOfColumnTables && table.getStoreType() == YDBStoreType.COLUMN;
     }
 
     /**
@@ -90,9 +83,6 @@ public final class YDBAlterColumnGenerator {
      * @return the statement
      */
     public static SQLQueryAdapter setCompression(YDBGlobalState globalState) {
-        if (YDBBugs.columnCompressionOrEncodingChange) {
-            throw new IgnoreMeException();
-        }
         YDBTable table = columnTable(globalState);
         YDBColumn column = table.getRandomColumn();
         return new SQLQueryAdapter(alterTable(globalState, table) + " ALTER COLUMN " + column.getName() + " SET "
@@ -109,9 +99,6 @@ public final class YDBAlterColumnGenerator {
      * @return the statement
      */
     public static SQLQueryAdapter setEncoding(YDBGlobalState globalState) {
-        if (YDBBugs.columnCompressionOrEncodingChange) {
-            throw new IgnoreMeException();
-        }
         YDBTable table = columnTable(globalState);
         YDBColumn column = table.getRandomColumnOrBailout(c -> supportsDictionary(c.getPrimitiveType()));
         return new SQLQueryAdapter(alterTable(globalState, table) + " ALTER COLUMN " + column.getName() + " SET "

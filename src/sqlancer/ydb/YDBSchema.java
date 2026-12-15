@@ -154,7 +154,7 @@ public class YDBSchema extends AbstractSchema<YDBGlobalState, YDBTable> {
         }
 
         private boolean isColumnKey() {
-            return columnKey && !(YDBBugs.decimalKeyOnColumnTables && kind == YDBTypeKind.DECIMAL);
+            return columnKey;
         }
 
         public boolean isColumnType(YDBStoreType storeType) {

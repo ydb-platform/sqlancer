@@ -12,7 +12,6 @@ import sqlancer.common.ast.newast.Join;
 import sqlancer.common.gen.TLPWhereGenerator;
 import sqlancer.common.gen.TypedExpressionGenerator;
 import sqlancer.common.schema.AbstractTables;
-import sqlancer.ydb.YDBBugs;
 import sqlancer.ydb.YDBGlobalState;
 import sqlancer.ydb.YDBSchema.YDBColumn;
 import sqlancer.ydb.YDBSchema.YDBDataType;
@@ -302,7 +301,7 @@ public class YDBExpressionGenerator extends TypedExpressionGenerator<YDBExpressi
             List<YDBExpression> list = new ArrayList<>();
             int nrElements = Randomly.smallNumber() + 1;
             for (int i = 0; i < nrElements; i++) {
-                list.add(generateInElement(inLeft, getRandomTypeOfGroup(inType), depth + 1));
+                list.add(generateExpression(getRandomTypeOfGroup(inType), depth + 1));
             }
             return new YDBIn(inLeft, list, Randomly.getBoolean());
         case LIKE:
@@ -315,17 +314,6 @@ public class YDBExpressionGenerator extends TypedExpressionGenerator<YDBExpressi
         default:
             throw new AssertionError();
         }
-    }
-
-    // while YDBBugs.inListWithItsOwnColumn is set, the column itself in the IN list of a column becomes a literal
-    private YDBExpression generateInElement(YDBExpression left, YDBDataType type, int depth) {
-        YDBExpression element = generateExpression(type, depth);
-        if (YDBBugs.inListWithItsOwnColumn && left instanceof YDBColumnReference
-                && element instanceof YDBColumnReference
-                && ((YDBColumnReference) left).getColumn().equals(((YDBColumnReference) element).getColumn())) {
-            return generateConstant(type);
-        }
-        return element;
     }
 
     // s [NOT] [I]LIKE pattern [ESCAPE "!"]: the pattern must be a literal of the type of s (a column gives "Mismatch
@@ -366,9 +354,7 @@ public class YDBExpressionGenerator extends TypedExpressionGenerator<YDBExpressi
     }
 
     private static YDBDataType getRandomTypeOfGroup(YDBDataType type) {
-        return Randomly.fromList(YDBDataType.filter(
-                t -> t.getComparisonGroup() == type.getComparisonGroup() && !(YDBBugs.narrowDateKeyAgainstWideDate
-                        && t.getKind() == YDBTypeKind.DATE && t.isWideDate() != type.isWideDate())));
+        return Randomly.fromList(YDBDataType.filter(t -> t.getComparisonGroup() == type.getComparisonGroup()));
     }
 
     private YDBDataType getRandomComparableType() {
@@ -462,7 +448,7 @@ public class YDBExpressionGenerator extends TypedExpressionGenerator<YDBExpressi
         case UINT64:
             return YDBConstant.createUint64(integer(r, 0, -1));
         case FLOAT:
-            return YDBConstant.createFloat(toFloat(floating(r)));
+            return YDBConstant.createFloat((float) floating(r));
         case DOUBLE:
             return YDBConstant.createDouble(floating(r));
         case DECIMAL_22_9:
@@ -527,27 +513,12 @@ public class YDBExpressionGenerator extends TypedExpressionGenerator<YDBExpressi
         }
     }
 
-    // Double.MAX_VALUE does not fit into Float and would become inf
-    private static float toFloat(double value) {
-        float f = (float) value;
-        if (YDBBugs.infinityLiteralInColumnTableFilter && Float.isInfinite(f)) {
-            return Math.copySign(Float.MAX_VALUE, f);
-        }
-        return f;
-    }
-
     private static double floating(Randomly r) {
         if (Randomly.getBooleanWithSmallProbability()) {
-            if (YDBBugs.infinityLiteralInColumnTableFilter) {
-                return Randomly.fromOptions(Double.MAX_VALUE, Double.MIN_VALUE, -0.0);
-            }
             return Randomly.fromOptions(Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, Double.MAX_VALUE,
                     Double.MIN_VALUE, -0.0);
         }
         double value = Randomly.getBoolean() ? r.getDouble() : (double) r.getInteger();
-        if (YDBBugs.infinityLiteralInColumnTableFilter && Double.isInfinite(value)) {
-            value = Math.copySign(Double.MAX_VALUE, value);
-        }
         return Randomly.getBoolean() ? value : -value;
     }
 

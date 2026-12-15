@@ -121,8 +121,6 @@ public class TestYDBTypes {
         assertTrue(YDBDataType.DATE32.isKeyType(YDBStoreType.COLUMN));
     }
 
-    // the same UDF error is expected as PRECONDITION_FAILED (row table); as INTERNAL_ERROR (column table) it is
-    // expected only while YDBBugs.padErrorIsInternalOnColumnTables is set
     @Test
     public void testPaddingErrorNeedsItsStatus() {
         ExpectedErrors errors = new ExpectedErrors();
@@ -130,8 +128,7 @@ public class TestYDBTypes {
         String udf = ", issues = [Terminate was called, reason(122): <main>:1:16: string_udf.cpp:1078: Padding length "
                 + "(100000000000) exceeds maximum: 1000000  (S_ERROR)";
         assertTrue(errors.errorIsExpected("Status{code = PRECONDITION_FAILED(code=400120)" + udf));
-        assertEquals(YDBBugs.padErrorIsInternalOnColumnTables,
-                errors.errorIsExpected("Status{code = INTERNAL_ERROR(code=400030)" + udf));
+        assertFalse(errors.errorIsExpected("Status{code = INTERNAL_ERROR(code=400030)" + udf));
     }
 
     @Test
@@ -151,24 +148,29 @@ public class TestYDBTypes {
         assertTrue(seen > 0);
     }
 
-    // YDBBugs.inListWithItsOwnColumn: c IN (..., c, ...) is not generated while the flag is set, other columns stay
     @Test
     public void testInListWithItsOwnColumn() {
         List<YDBColumn> columns = List.of(new YDBColumn("c0", new YDBCompositeDataType(YDBDataType.INT64, false), true),
                 new YDBColumn("c1", new YDBCompositeDataType(YDBDataType.INT64, false), false));
         YDBTable table = new YDBTable("t", "sqlancer/d/t", columns, YDBStoreType.COLUMN);
         columns.forEach(c -> c.setTable(table));
-        boolean flag = YDBBugs.inListWithItsOwnColumn;
-        try {
-            YDBBugs.inListWithItsOwnColumn = true;
-            int[] counts = countInListColumns(table);
-            assertEquals(0, counts[0]);
-            assertTrue(counts[1] > 0);
-            YDBBugs.inListWithItsOwnColumn = false;
-            assertTrue(countInListColumns(table)[0] > 0);
-        } finally {
-            YDBBugs.inListWithItsOwnColumn = flag;
+        int[] counts = countInListColumns(table);
+        assertTrue(counts[0] > 0);
+        assertTrue(counts[1] > 0);
+    }
+
+    @Test
+    public void testKnownBugsDoNotRestrictTypes() {
+        assertTrue(YDBDataType.DECIMAL_22_9.isKeyType(YDBStoreType.COLUMN));
+        assertTrue(YDBFunction.returning(YDBDataType.TIMESTAMP64).contains(YDBFunction.MAX_OF));
+        Randomly random = new Randomly(42);
+        for (int i = 0; i < 2000; i++) {
+            if (YDBToStringVisitor.asString(YDBExpressionGenerator.generateLiteral(random, YDBDataType.DOUBLE))
+                    .contains("inf")) {
+                return;
+            }
         }
+        throw new AssertionError("no infinite literal");
     }
 
     // over the IN lists of a column in generated predicates: how many elements are that column, how many another one

@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      - 'scripts/ydb/**'
       - 'src/**'
       - 'test/**'
       - '.github/workflows/*.yml'
@@ -13,6 +14,7 @@ on:
     branches:
       - main
     paths:
+      - 'scripts/ydb/**'
       - 'src/**'
       - 'test/**'
       - '.github/workflows/*.yml'
@@ -687,18 +689,67 @@ jobs:
           cache: 'maven'
       - name: Build SQLancer
         run: mvn -B package -DskipTests=true
-      - name: Set up YDB
+      - name: Check known YDB bugs on disposable nodes
+        id: replay
+        run: scripts/ydb/ydb-known-bugs.sh
+      - name: Run YDB oracles on disposable nodes
+        if: ${{ !cancelled() && steps.replay.outcome != 'skipped' }}
+        env:
+          YDB_AVAILABLE: 'true'
+          YDB_ISOLATED: 'true'
         run: |
-          docker pull ydbplatform/local-ydb:26.4.1.5
-          docker run --name ydb-local -d -h localhost -p 2136:2136 -e GRPC_PORT=2136 -e YDB_USE_IN_MEMORY_PDISKS=true ydbplatform/local-ydb:26.4.1.5
-          timeout 300 bash -c 'until [ "$(docker inspect -f "{{.State.Health.Status}}" ydb-local)" = "healthy" ]; do sleep 3; done'
-      - name: Run Tests
+          set -o pipefail
+          mvn -B -Djacoco.skip=true -Dtest=sqlancer.dbms.TestYDBTLP,sqlancer.dbms.TestYDBOracles,sqlancer.dbms.TestYDBDml test 2>&1 | tee target/ydb-oracles.log
+      - name: Check YDB expressions and reproducer
+        if: ${{ !cancelled() && steps.replay.outcome != 'skipped' }}
+        env:
+          YDB_AVAILABLE: 'true'
         run: |
-          YDB_AVAILABLE=true mvn -Djacoco.skip=true -Dtest=sqlancer.dbms.TestYDBTLP test
-          YDB_AVAILABLE=true mvn -Djacoco.skip=true -Dtest=sqlancer.dbms.TestYDBOracles test
-          YDB_AVAILABLE=true mvn -Djacoco.skip=true -Dtest=sqlancer.ydb.oracle.TestYDBReproducer test
-          YDB_AVAILABLE=true mvn -Djacoco.skip=true -Dtest=sqlancer.dbms.TestYDBExpressions test
-          YDB_AVAILABLE=true mvn -Djacoco.skip=true -Dtest=sqlancer.dbms.TestYDBDml test
+          set -o pipefail
+          scripts/ydb/ydb-isolated.sh --log-dir target/ydb-expressions -- timeout 900 mvn -B -Djacoco.skip=true -Dtest=sqlancer.dbms.TestYDBExpressions,sqlancer.ydb.oracle.TestYDBReproducer test 2>&1 | tee target/ydb-expressions.log
+          test ! -s target/ydb-expressions/verify.txt
+      - name: Report YDB results
+        if: always()
+        run: |
+          {
+            echo '### YDB reproductions'
+            echo '```'
+            if test -s target/known-bugs/summary.txt; then
+              awk '{
+                actual = $3
+                if ($5 == "shows") {
+                  actual = $7
+                  gsub(/[()]/, "", actual)
+                }
+                print $2, $3, $4, (actual == $3 ? "" : "observed " actual), (index($0, "(candidate:") ? "candidate" : "")
+                count[$4]++
+                if ($4 == "KNOWN_BUG" && !seen[actual]++) distinct++
+              } END {
+                for (v in count) print v, count[v]
+                print "Distinct known bugs reproduced", distinct + 0
+              }' target/known-bugs/summary.txt
+            else
+              echo 'No reproduction results'
+            fi
+            echo '```'
+            echo '### YDB random runs'
+            echo '```'
+            grep -ahE '^(YDBRun |TestYDBExpressions: |\[ERROR\]   TestYDB)' target/ydb-*.log || true
+            echo 'Known bug occurrences by ticket'
+            awk '/^YDB KNOWN_BUG / {count[$3]++} END {for (id in count) print id,count[id]}' target/ydb-*.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ydb-logs
+          path: |
+            target/known-bugs/
+            target/ydb-random/
+            target/ydb-expressions/
+            target/ydb-*.log
+            target/TestYDBExpressions.log
+            logs/ydb/
 
   yugabyte:
     name: DBMS Tests (YugabyteDB)

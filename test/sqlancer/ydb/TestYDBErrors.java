@@ -1,6 +1,7 @@
 package sqlancer.ydb;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,10 +14,13 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 import sqlancer.IgnoreMeException;
+import sqlancer.ydb.YDBSchema.YDBStoreType;
+import tech.ydb.core.Issue;
 import tech.ydb.core.Status;
 import tech.ydb.core.StatusCode;
 import tech.ydb.core.UnexpectedResultException;
@@ -28,6 +32,30 @@ import tech.ydb.jdbc.exception.ExceptionFactory;
  * connection skips and counts it too.
  */
 public class TestYDBErrors {
+
+    @Test
+    public void testKnownFailureUsesStatusNotSql() {
+        String signature = "KqpOlapFilter was not constructed";
+        long before = YDBBugs.getOccurrences();
+        SQLException other = ExceptionFactory.createException("SELECT " + signature,
+                new UnexpectedResultException("error", Status.of(StatusCode.INTERNAL_ERROR)));
+        assertFalse(YDBBugs.reportKnownError(other, "SELECT " + signature, true));
+        SQLException known = ExceptionFactory.createException("SELECT 1", new UnexpectedResultException("error",
+                Status.of(StatusCode.INTERNAL_ERROR, Issue.of(signature, Issue.Severity.FATAL))));
+        assertFalse(YDBBugs.reportKnownError(known, "SELECT 1", false));
+        assertTrue(YDBBugs.reportKnownError(known, "SELECT 1", true));
+        assertEquals(before + 1, YDBBugs.getOccurrences());
+    }
+
+    @Test
+    public void testStoreEvidence() {
+        Map<String, YDBStoreType> stores = Map.of("d/r", YDBStoreType.ROW, "d/c", YDBStoreType.COLUMN);
+        assertTrue(YDBConnection.columnOnly("SELECT c FROM `d/c`", stores));
+        assertFalse(YDBConnection.columnOnly("SELECT c FROM `d/r`", stores));
+        assertFalse(YDBConnection.columnOnly("SELECT 1", stores));
+        assertFalse(YDBConnection.columnOnly("SELECT c FROM `d/missing`", stores));
+        assertFalse(YDBConnection.columnOnly("SELECT c FROM `d/c` UNION ALL SELECT c FROM `d/r`", stores));
+    }
 
     @Test
     public void testTransportUnavailableIsCounted() {

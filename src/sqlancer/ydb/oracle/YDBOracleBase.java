@@ -5,15 +5,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import sqlancer.IgnoreMeException;
 import sqlancer.Reproducer;
 import sqlancer.common.oracle.AbstractComparisonReproducer;
 import sqlancer.common.oracle.TestOracle;
 import sqlancer.common.oracle.TestOracleUtils;
 import sqlancer.common.oracle.UnexpectedErrorReproducer;
 import sqlancer.common.query.ExpectedErrors;
+import sqlancer.ydb.YDBBugs;
 import sqlancer.ydb.YDBErrors;
 import sqlancer.ydb.YDBGlobalState;
 import sqlancer.ydb.ast.YDBOracleAggregate;
+import sqlancer.ydb.bugs.YDBKnownBug;
 
 /**
  * Common part of the oracles of this package: the generator, the expected errors, running a query through
@@ -69,7 +72,19 @@ abstract class YDBOracleBase implements TestOracle<YDBGlobalState> {
             throw unexpectedError;
         }
         reproducer = new ComparisonReproducer(first, second, ordered, tolerances);
-        YDBResultComparator.assertEqual(left, right, ordered, tolerances, first, second, state);
+        try {
+            YDBResultComparator.assertEqual(left, right, ordered, tolerances, first, second, state);
+        } catch (AssertionError mismatch) {
+            if (!ordered && tolerances.isEmpty() && gen.getTable() != null) {
+                YDBKnownBug known = YDBKnownMismatch.find(gen.getTable(), gen.from(), first, second, left, right);
+                if (known != null) {
+                    reproducer = null;
+                    YDBBugs.report(known, mismatch.getMessage());
+                    throw new IgnoreMeException();
+                }
+            }
+            throw mismatch;
+        }
         // a later failure outside compare must not report these queries
         reproducer = null;
     }

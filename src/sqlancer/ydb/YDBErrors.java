@@ -67,33 +67,9 @@ public final class YDBErrors {
     public static void addExpressionErrors(ExpectedErrors errors) {
         // the expression generator is typed and only builds expressions that type-check; these are runtime errors
         // String::LeftPad/RightPad runtime errors match only with their status: a column table reports the same text as
-        // INTERNAL_ERROR, and that must stay unexpected
+        // INTERNAL_ERROR, classified separately only on a confirmed column table
         errors.addRegexString("(?s)PRECONDITION_FAILED.*Padding length \\("); // observed on YDB
         errors.addRegexString("(?s)PRECONDITION_FAILED.*Not 1 symbol in paddingSymbol"); // observed on YDB
-        if (YDBBugs.padErrorIsInternalOnColumnTables) {
-            errors.add("Padding length (");
-            errors.add("Not 1 symbol in paddingSymbol");
-        }
-        if (YDBBugs.infinityLiteralInColumnTableFilter) {
-            errors.addRegexString("(?s)INTERNAL_ERROR.*cannot parse float\\((-?nan|-?inf)\\)");
-        }
-        if (YDBBugs.decimalKeyAgainstOtherPrecision) {
-            errors.add("Unsupported types in rounding: Decimal(");
-        }
-        if (YDBBugs.nonUtf8StringOnColumnTables) {
-            errors.add("Invalid encoding in string");
-            errors.addRegexString("malformed value, parameter: .*type: Utf8");
-        }
-        if (YDBBugs.olapFilterNotConstructed) {
-            errors.add("KqpOlapFilter was not constructed");
-        }
-        if (YDBBugs.constantIlikeInOlapFilter) {
-            errors.add("has no kernel matching input types (scalar[uint8])");
-        }
-        if (YDBBugs.minusOverFoldedSignedMinimum) {
-            errors.addRegexString(
-                    "Bad atom format for type: Int(8|16|32|64), value: \"(128|32768|2147483648|9223372036854775808)\"");
-        }
     }
 
     /**

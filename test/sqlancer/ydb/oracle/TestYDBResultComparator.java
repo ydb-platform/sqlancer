@@ -2,6 +2,8 @@ package sqlancer.ydb.oracle;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +12,9 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+
+import sqlancer.ydb.YDBSchema.YDBStoreType;
+import sqlancer.ydb.YDBSchema.YDBTable;
 
 public class TestYDBResultComparator {
 
@@ -25,6 +30,22 @@ public class TestYDBResultComparator {
 
     private static void differ(List<List<String>> l, List<List<String>> r, boolean ordered, Map<Integer, Double> t) {
         assertThrows(AssertionError.class, () -> equal(l, r, ordered, t));
+    }
+
+    @Test
+    public void testKnownMismatchIncludesBothBagsAndQuery() {
+        List<List<String>> left = List.of(row("a", "bc"), row("ab", "c"));
+        List<List<String>> right = List.of(row("a", "bc"));
+        YDBKnownMismatch.validateSignatures();
+        YDBTable table = new YDBTable("t", "d/t", List.of(), YDBStoreType.ROW);
+        assertNull(YDBKnownMismatch.find(table, "`d/t`", "q1", "q2", left, right));
+        differ(left, right, false, Map.of());
+        String key = YDBKnownMismatch.fingerprint("t", "q1", "q2", left, right);
+        assertEquals(key, YDBKnownMismatch.fingerprint("t", "q1", "q2", List.of(left.get(1), left.get(0)), right));
+        assertNotEquals(key, YDBKnownMismatch.fingerprint("t", "q1", "q2", left, List.of(row("ab", "c"))));
+        assertNotEquals(key, YDBKnownMismatch.fingerprint("t", "q1", "q2", left, List.of(right.get(0), right.get(0))));
+        assertNotEquals(key, YDBKnownMismatch.fingerprint("t", "q1", "q3", left, right));
+        assertNotEquals(key, YDBKnownMismatch.fingerprint("t", "q1", "q2", right, left));
     }
 
     @Test
