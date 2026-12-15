@@ -15,6 +15,7 @@ import sqlancer.common.schema.AbstractSchema;
 import sqlancer.common.schema.AbstractTableColumn;
 import sqlancer.common.schema.TableIndex;
 import sqlancer.ydb.YDBSchema.YDBTable;
+import sqlancer.ydb.oracle.YDBOracleGenerator;
 import tech.ydb.table.description.TableColumn;
 import tech.ydb.table.description.TableDescription;
 import tech.ydb.table.values.Type;
@@ -233,6 +234,9 @@ public class YDBSchema extends AbstractSchema<YDBGlobalState, YDBTable> {
         YDBConnection con = (YDBConnection) state.getConnection();
         List<YDBTable> tables = new ArrayList<>();
         for (Map.Entry<String, YDBStoreType> entry : con.listTables(state.getDatabaseDirectory()).entrySet()) {
+            if (entry.getKey().endsWith(YDBOracleGenerator.TWIN_SUFFIX)) {
+                continue; // the copies of the TWIN oracle are not tables of the generated database
+            }
             String path = state.getTablePath(entry.getKey());
             List<YDBColumn> columns = getColumns(con.describeTable(path));
             YDBTable table = new YDBTable(entry.getKey(), path, columns, entry.getValue());
