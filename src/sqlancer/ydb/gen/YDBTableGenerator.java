@@ -9,6 +9,7 @@ import sqlancer.common.query.SQLQueryAdapter;
 import sqlancer.ydb.YDBErrors;
 import sqlancer.ydb.YDBGlobalState;
 import sqlancer.ydb.YDBSchema.YDBDataType;
+import sqlancer.ydb.YDBSchema.YDBStoreType;
 
 /**
  * CREATE TABLE of a row or a column table (WITH (STORE = COLUMN)).
@@ -46,6 +47,7 @@ public final class YDBTableGenerator {
         Randomly r = globalState.getRandomly();
         String tableName = globalState.getSchema().getFreeTableName();
         boolean columnTable = Randomly.getPercentage() < globalState.getDbmsSpecificOptions().columnTableProbability;
+        YDBStoreType storeType = columnTable ? YDBStoreType.COLUMN : YDBStoreType.ROW;
 
         int nrColumns = r.getInteger(1, MAX_COLUMNS + 1);
         int nrKeyColumns = r.getInteger(1, Math.min(nrColumns, MAX_KEY_COLUMNS) + 1);
@@ -54,10 +56,10 @@ public final class YDBTableGenerator {
         for (int i = 0; i < nrColumns; i++) {
             String name = "c" + i;
             if (i < nrKeyColumns) {
-                columns.add(new ColumnDefinition(name, YDBDataType.getRandomKeyType(), true));
+                columns.add(new ColumnDefinition(name, YDBDataType.getRandomKeyType(storeType), true));
                 keyColumns.add(name);
             } else {
-                columns.add(new ColumnDefinition(name, YDBDataType.getRandom(), Randomly.getBoolean()));
+                columns.add(new ColumnDefinition(name, YDBDataType.getRandom(storeType), Randomly.getBoolean()));
             }
         }
 

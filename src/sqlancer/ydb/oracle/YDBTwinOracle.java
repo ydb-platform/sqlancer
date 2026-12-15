@@ -1,5 +1,7 @@
 package sqlancer.ydb.oracle;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -17,8 +19,8 @@ import sqlancer.ydb.YDBSchema.YDBColumn;
 import sqlancer.ydb.YDBSchema.YDBDataType;
 import sqlancer.ydb.YDBSchema.YDBStoreType;
 import sqlancer.ydb.YDBSchema.YDBTable;
-import sqlancer.ydb.ast.YDBAggregate;
 import sqlancer.ydb.ast.YDBConstant;
+import sqlancer.ydb.ast.YDBOracleAggregate;
 
 /**
  * Differential oracle: the same data in a row and in a column table must give the same result of the same query.
@@ -46,6 +48,7 @@ public class YDBTwinOracle extends YDBOracleBase {
     private static final int ROWS_PER_UPSERT = 100;
     private static final int MAX_LIMIT = 10;
     private static final int MAX_AGGREGATES = 2;
+    private static final DateTimeFormatter DATETIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
     private enum Form {
         PROJECTION, DISTINCT, GROUP_BY, HAVING, ORDER_BY_KEY_LIMIT
@@ -94,14 +97,14 @@ public class YDBTwinOracle extends YDBOracleBase {
             tail = " WHERE " + YDBOracleGenerator.asString(gen.generatePredicate());
             break;
         case DISTINCT:
-            head = "SELECT DISTINCT " + cols;
+            head = "SELECT DISTINCT " + YDBOracleGenerator.names(Randomly.nonEmptySubset(gen.getGroupableColumns()));
             break;
         case GROUP_BY:
         case HAVING:
-            List<YDBColumn> keys = Randomly.nonEmptySubset(columns);
-            List<YDBAggregate> aggregates = new ArrayList<>();
+            List<YDBColumn> keys = Randomly.nonEmptySubset(gen.getGroupableColumns());
+            List<YDBOracleAggregate> aggregates = new ArrayList<>();
             for (int i = Randomly.smallNumber() % MAX_AGGREGATES; i >= 0; i--) {
-                aggregates.add(gen.generateAggregate());
+                aggregates.add(gen.generateFoldableAggregate());
             }
             String names = YDBOracleGenerator.names(keys);
             head = "SELECT " + names + ", " + aggregateList(aggregates);
@@ -195,11 +198,18 @@ public class YDBTwinOracle extends YDBOracleBase {
         switch (type) {
         case DOUBLE:
         case UTF8:
+        case INT8:
+        case INT16:
         case INT32:
         case INT64:
+        case UINT8:
+        case UINT16:
+        case UINT32:
         case UINT64:
         case BOOL:
         case TIMESTAMP:
+        case DATE:
+        case DATETIME:
             return true;
         default:
             return false;
@@ -210,8 +220,10 @@ public class YDBTwinOracle extends YDBOracleBase {
      * A literal of exactly the column type for a value as the driver's getString returns it. The forms
      * <code>Int64("...")</code>, <code>Uint64("18446744073709551615")</code>, <code>Bool("true")</code>,
      * <code>Timestamp("1970-01-01T00:00:01Z")</code> were checked on YDB; Double goes through
-     * {@link YDBConstant#createDouble} (getString gives "Infinity", the literal needs "inf"). A type added later is
-     * skipped until its form is checked.
+     * {@link YDBConstant#createDouble} (getString gives "Infinity", the literal needs "inf"). The narrower integers
+     * take the same decimal form as Int64 and Uint64. A Date is written as getString gives it; a Datetime comes as a
+     * LocalDateTime and is written with its seconds and Z. The other types (Float, Decimal, String, Json, Date32,
+     * Datetime64, Timestamp64, Interval, Interval64) are skipped: getString does not give them back exactly.
      *
      * @param type
      *            the column type
@@ -233,12 +245,21 @@ public class YDBTwinOracle extends YDBOracleBase {
                 throw new IgnoreMeException();
             }
             return YDBConstant.createUtf8(value).toString();
+        case INT8:
+        case INT16:
         case INT32:
         case INT64:
+        case UINT8:
+        case UINT16:
+        case UINT32:
         case UINT64:
         case BOOL:
         case TIMESTAMP:
+        case DATE:
             return type.getYqlName() + "(\"" + value + "\")";
+        case DATETIME:
+            // the driver gives a LocalDateTime, which leaves out zero seconds ("1970-01-01T00:00")
+            return "Datetime(\"" + LocalDateTime.parse(value).format(DATETIME) + "Z\")";
         default:
             throw new IgnoreMeException();
         }

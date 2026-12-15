@@ -4,6 +4,7 @@ import sqlancer.common.ast.newast.ColumnReferenceNode;
 import sqlancer.common.ast.newast.NewToStringVisitor;
 import sqlancer.common.ast.newast.NewUnaryPrefixOperatorNode;
 import sqlancer.common.ast.newast.TableReferenceNode;
+import sqlancer.ydb.ast.YDBCall;
 import sqlancer.ydb.ast.YDBConstant;
 import sqlancer.ydb.ast.YDBExpression;
 import sqlancer.ydb.ast.YDBSelect;
@@ -30,6 +31,8 @@ public class YDBToStringVisitor extends NewToStringVisitor<YDBExpression> {
             sb.append(expr.toString());
         } else if (expr instanceof YDBSelect) {
             visit((YDBSelect) expr);
+        } else if (expr instanceof YDBCall) {
+            visit((YDBCall) expr);
         } else {
             throw new AssertionError(expr.getClass());
         }
@@ -48,6 +51,15 @@ public class YDBToStringVisitor extends NewToStringVisitor<YDBExpression> {
         sb.append(" (");
         visit(opNode.getExpr());
         sb.append("))");
+    }
+
+    private void visit(YDBCall call) {
+        String[] parts = call.getTemplate().split("%s", -1);
+        sb.append(parts[0]);
+        for (int i = 1; i < parts.length; i++) {
+            visit(call.getArgs().get(i - 1));
+            sb.append(parts[i]);
+        }
     }
 
     private void visit(YDBSelect select) {

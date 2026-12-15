@@ -108,6 +108,12 @@ public class TestYDBResultComparator {
         assertEquals("Uint64(\"18446744073709551615\")",
                 YDBTwinOracle.literal(sqlancer.ydb.YDBSchema.YDBDataType.UINT64, "18446744073709551615"));
         assertEquals("NULL", YDBTwinOracle.literal(sqlancer.ydb.YDBSchema.YDBDataType.INT32, null));
+        assertEquals("Date(\"2105-12-31\")",
+                YDBTwinOracle.literal(sqlancer.ydb.YDBSchema.YDBDataType.DATE, "2105-12-31"));
+        assertEquals("Datetime(\"1970-01-01T00:00:00Z\")",
+                YDBTwinOracle.literal(sqlancer.ydb.YDBSchema.YDBDataType.DATETIME, "1970-01-01T00:00"));
+        assertEquals("Datetime(\"2105-12-31T23:59:59Z\")",
+                YDBTwinOracle.literal(sqlancer.ydb.YDBSchema.YDBDataType.DATETIME, "2105-12-31T23:59:59"));
     }
 
 }

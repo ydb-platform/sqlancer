@@ -5,7 +5,7 @@ import java.util.List;
 
 import sqlancer.Randomly;
 import sqlancer.ydb.YDBGlobalState;
-import sqlancer.ydb.ast.YDBAggregate;
+import sqlancer.ydb.ast.YDBOracleAggregate;
 
 /**
  * TLP aggregate: MIN, MAX, SUM, COUNT(col), COUNT(*) over the whole table against the fold of the aggregates over the
@@ -22,9 +22,9 @@ public class YDBTLPAggregateOracle extends YDBOracleBase {
     @Override
     public void check() {
         gen.setRandomTable();
-        List<YDBAggregate> aggregates = new ArrayList<>();
+        List<YDBOracleAggregate> aggregates = new ArrayList<>();
         for (int i = Randomly.smallNumber() % MAX_AGGREGATES; i >= 0; i--) {
-            aggregates.add(gen.generateAggregate());
+            aggregates.add(gen.generateFoldableAggregate());
         }
         String list = aggregateList(aggregates);
         String original = "SELECT " + list + " FROM " + gen.from();

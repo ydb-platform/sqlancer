@@ -6,8 +6,8 @@ import java.util.List;
 import sqlancer.Randomly;
 import sqlancer.ydb.YDBGlobalState;
 import sqlancer.ydb.YDBSchema.YDBColumn;
-import sqlancer.ydb.ast.YDBAggregate;
 import sqlancer.ydb.ast.YDBExpression;
+import sqlancer.ydb.ast.YDBOracleAggregate;
 
 /**
  * TLP HAVING: <code>SELECT keys, aggregates FROM t GROUP BY keys</code> against the UNION ALL of the same query with
@@ -25,10 +25,10 @@ public class YDBTLPHavingOracle extends YDBOracleBase {
     @Override
     public void check() {
         gen.setRandomTable();
-        List<YDBColumn> keys = Randomly.subset(gen.getColumns());
-        List<YDBAggregate> aggregates = new ArrayList<>();
+        List<YDBColumn> keys = Randomly.subset(gen.getGroupableColumns());
+        List<YDBOracleAggregate> aggregates = new ArrayList<>();
         for (int i = Randomly.smallNumber() % MAX_AGGREGATES; i >= 0; i--) {
-            aggregates.add(gen.generateAggregate());
+            aggregates.add(gen.generateFoldableAggregate());
         }
         String names = YDBOracleGenerator.names(keys);
         String original = "SELECT " + (keys.isEmpty() ? "" : names + ", ") + aggregateList(aggregates) + " FROM "

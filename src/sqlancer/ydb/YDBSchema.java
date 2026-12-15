@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import sqlancer.Randomly;
 import sqlancer.common.query.SQLQueryAdapter;
@@ -25,50 +26,117 @@ public class YDBSchema extends AbstractSchema<YDBGlobalState, YDBTable> {
     /**
      * Groups of types whose values YQL compares with each other without an explicit cast. Comparing values of different
      * groups is a type error (<code>Uncompatible types in compare</code>), so the expression generator only compares
-     * within a group.
+     * within a group. Observed on YDB: all integers, Float and Double compare with each other; Decimal compares with
+     * Decimal of any precision and scale (and with integers, which the generator does not use) but not with Float or
+     * Double; String with Utf8; all date and time points with each other (Date with Timestamp64, and so on); Interval
+     * with Interval64. Json and JsonDocument are not comparable at all.
      */
     public enum YDBComparisonGroup {
         NUMERIC, //
+        DECIMAL, //
         STRING, //
         BOOL, //
-        TIMESTAMP
+        TIMESTAMP, //
+        INTERVAL, //
+        NONE
+    }
+
+    /**
+     * What the expression generator may do with a type besides comparing it: which arithmetic, which functions.
+     */
+    public enum YDBTypeKind {
+        SIGNED, //
+        UNSIGNED, //
+        FLOATING, //
+        DECIMAL, //
+        BOOL, //
+        STRING, //
+        JSON, //
+        DATE, //
+        INTERVAL
     }
 
     /**
      * The primitive YQL types the provider generates. A new type is a new constant here, a literal in
      * {@link sqlancer.ydb.ast.YDBConstant} and a branch in {@link sqlancer.ydb.gen.YDBExpressionGenerator}.
+     *
+     * <p>
+     * Where a type may be used is data here, checked on YDB: every type may be a column of both row and column tables;
+     * Float, Double, Json and JsonDocument may not be a key column of either ("Column k has wrong key type Double" for
+     * a row table, "Type 'Double' specified for column 'k' is not supported as primary key" for a column table). The
+     * other types may be a key column and a PARTITION BY HASH column of both.
+     * </p>
      */
     public enum YDBDataType {
 
-        INT32("Int32", true, YDBComparisonGroup.NUMERIC), //
-        INT64("Int64", true, YDBComparisonGroup.NUMERIC), //
-        UINT64("Uint64", true, YDBComparisonGroup.NUMERIC), //
-        // not a key type: "Column k has wrong key type Double" (row table), "Type 'Double' specified for column 'k' is
-        // not supported as primary key" (column table), observed on YDB
-        DOUBLE("Double", false, YDBComparisonGroup.NUMERIC), //
-        // the YDB SDK (and the JDBC driver) name Utf8 "Text"
-        UTF8("Utf8", "Text", true, YDBComparisonGroup.STRING), //
-        BOOL("Bool", true, YDBComparisonGroup.BOOL), //
-        TIMESTAMP("Timestamp", true, YDBComparisonGroup.TIMESTAMP);
+        INT8("Int8", YDBComparisonGroup.NUMERIC, YDBTypeKind.SIGNED, true, true, true), //
+        INT16("Int16", YDBComparisonGroup.NUMERIC, YDBTypeKind.SIGNED, true, true, true), //
+        INT32("Int32", YDBComparisonGroup.NUMERIC, YDBTypeKind.SIGNED, true, true, true), //
+        INT64("Int64", YDBComparisonGroup.NUMERIC, YDBTypeKind.SIGNED, true, true, true), //
+        UINT8("Uint8", YDBComparisonGroup.NUMERIC, YDBTypeKind.UNSIGNED, true, true, true), //
+        UINT16("Uint16", YDBComparisonGroup.NUMERIC, YDBTypeKind.UNSIGNED, true, true, true), //
+        UINT32("Uint32", YDBComparisonGroup.NUMERIC, YDBTypeKind.UNSIGNED, true, true, true), //
+        UINT64("Uint64", YDBComparisonGroup.NUMERIC, YDBTypeKind.UNSIGNED, true, true, true), //
+        FLOAT("Float", YDBComparisonGroup.NUMERIC, YDBTypeKind.FLOATING, true, false, false), //
+        DOUBLE("Double", YDBComparisonGroup.NUMERIC, YDBTypeKind.FLOATING, true, false, false), //
+        // the SDK prints the parameters with a space
+        DECIMAL_22_9("Decimal(22,9)", "Decimal(22, 9)", YDBComparisonGroup.DECIMAL, YDBTypeKind.DECIMAL, true, true,
+                true), //
+        DECIMAL_35_10("Decimal(35,10)", "Decimal(35, 10)", YDBComparisonGroup.DECIMAL, YDBTypeKind.DECIMAL, true, true,
+                true), //
+        BOOL("Bool", YDBComparisonGroup.BOOL, YDBTypeKind.BOOL, true, true, true), //
+        // the YDB SDK (and the JDBC driver) name String "Bytes" and Utf8 "Text"
+        STRING("String", "Bytes", YDBComparisonGroup.STRING, YDBTypeKind.STRING, true, true, true), //
+        UTF8("Utf8", "Text", YDBComparisonGroup.STRING, YDBTypeKind.STRING, true, true, true), //
+        JSON("Json", YDBComparisonGroup.NONE, YDBTypeKind.JSON, true, false, false), //
+        JSON_DOCUMENT("JsonDocument", YDBComparisonGroup.NONE, YDBTypeKind.JSON, true, false, false), //
+        DATE("Date", YDBComparisonGroup.TIMESTAMP, YDBTypeKind.DATE, true, true, true), //
+        DATETIME("Datetime", YDBComparisonGroup.TIMESTAMP, YDBTypeKind.DATE, true, true, true), //
+        TIMESTAMP("Timestamp", YDBComparisonGroup.TIMESTAMP, YDBTypeKind.DATE, true, true, true), //
+        INTERVAL("Interval", YDBComparisonGroup.INTERVAL, YDBTypeKind.INTERVAL, true, true, true), //
+        DATE32("Date32", YDBComparisonGroup.TIMESTAMP, YDBTypeKind.DATE, true, true, true), //
+        DATETIME64("Datetime64", YDBComparisonGroup.TIMESTAMP, YDBTypeKind.DATE, true, true, true), //
+        TIMESTAMP64("Timestamp64", YDBComparisonGroup.TIMESTAMP, YDBTypeKind.DATE, true, true, true), //
+        INTERVAL64("Interval64", YDBComparisonGroup.INTERVAL, YDBTypeKind.INTERVAL, true, true, true);
 
         private final String yqlName;
         private final String sdkName;
-        private final boolean keyType;
         private final YDBComparisonGroup comparisonGroup;
+        private final YDBTypeKind kind;
+        private final boolean columnTableColumn;
+        private final boolean rowKey;
+        private final boolean columnKey;
 
-        YDBDataType(String yqlName, boolean keyType, YDBComparisonGroup comparisonGroup) {
-            this(yqlName, yqlName, keyType, comparisonGroup);
+        YDBDataType(String yqlName, YDBComparisonGroup comparisonGroup, YDBTypeKind kind, boolean columnTableColumn,
+                boolean rowKey, boolean columnKey) {
+            this(yqlName, yqlName, comparisonGroup, kind, columnTableColumn, rowKey, columnKey);
         }
 
-        YDBDataType(String yqlName, String sdkName, boolean keyType, YDBComparisonGroup comparisonGroup) {
+        YDBDataType(String yqlName, String sdkName, YDBComparisonGroup comparisonGroup, YDBTypeKind kind,
+                boolean columnTableColumn, boolean rowKey, boolean columnKey) {
             this.yqlName = yqlName;
             this.sdkName = sdkName;
-            this.keyType = keyType;
             this.comparisonGroup = comparisonGroup;
+            this.kind = kind;
+            this.columnTableColumn = columnTableColumn;
+            this.rowKey = rowKey;
+            this.columnKey = columnKey;
         }
 
         public String getYqlName() {
             return yqlName;
+        }
+
+        public String getSdkName() {
+            return sdkName;
+        }
+
+        public int getDecimalPrecision() {
+            return Integer.parseInt(yqlName.substring(yqlName.indexOf('(') + 1, yqlName.indexOf(',')));
+        }
+
+        public int getDecimalScale() {
+            return Integer.parseInt(yqlName.substring(yqlName.indexOf(',') + 1, yqlName.indexOf(')')));
         }
 
         /**
@@ -78,25 +146,67 @@ public class YDBSchema extends AbstractSchema<YDBGlobalState, YDBTable> {
          * @return whether the type may be part of the key
          */
         public boolean isKeyType() {
-            return keyType;
+            return rowKey && isColumnKey();
+        }
+
+        public boolean isKeyType(YDBStoreType storeType) {
+            return storeType == YDBStoreType.ROW ? rowKey : isColumnKey();
+        }
+
+        private boolean isColumnKey() {
+            return columnKey && !(YDBBugs.decimalKeyOnColumnTables && kind == YDBTypeKind.DECIMAL);
+        }
+
+        public boolean isColumnType(YDBStoreType storeType) {
+            return storeType == YDBStoreType.ROW || columnTableColumn;
         }
 
         public YDBComparisonGroup getComparisonGroup() {
             return comparisonGroup;
         }
 
+        public boolean isComparable() {
+            return comparisonGroup != YDBComparisonGroup.NONE;
+        }
+
+        public YDBTypeKind getKind() {
+            return kind;
+        }
+
+        /**
+         * Whether the type is one of the 64-bit date types (Date32, Datetime64, Timestamp64, Interval64), whose ranges
+         * are wider than those of Date, Datetime, Timestamp, Interval.
+         *
+         * @return whether the type is a wide date type
+         */
+        public boolean isWideDate() {
+            return this == DATE32 || this == DATETIME64 || this == TIMESTAMP64 || this == INTERVAL64;
+        }
+
         public static YDBDataType getRandom() {
             return Randomly.fromOptions(values());
         }
 
+        public static YDBDataType getRandom(YDBStoreType storeType) {
+            return Randomly.fromList(filter(t -> t.isColumnType(storeType)));
+        }
+
         public static YDBDataType getRandomKeyType() {
-            List<YDBDataType> keyTypes = new ArrayList<>();
+            return Randomly.fromList(filter(YDBDataType::isKeyType));
+        }
+
+        public static YDBDataType getRandomKeyType(YDBStoreType storeType) {
+            return Randomly.fromList(filter(t -> t.isKeyType(storeType)));
+        }
+
+        public static List<YDBDataType> filter(Predicate<YDBDataType> predicate) {
+            List<YDBDataType> types = new ArrayList<>();
             for (YDBDataType type : values()) {
-                if (type.isKeyType()) {
-                    keyTypes.add(type);
+                if (predicate.test(type)) {
+                    types.add(type);
                 }
             }
-            return Randomly.fromList(keyTypes);
+            return types;
         }
 
         public static YDBDataType fromSdkName(String name) {

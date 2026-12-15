@@ -13,7 +13,7 @@ import sqlancer.common.oracle.UnexpectedErrorReproducer;
 import sqlancer.common.query.ExpectedErrors;
 import sqlancer.ydb.YDBErrors;
 import sqlancer.ydb.YDBGlobalState;
-import sqlancer.ydb.ast.YDBAggregate;
+import sqlancer.ydb.ast.YDBOracleAggregate;
 
 /**
  * Common part of the oracles of this package: the generator, the expected errors, running a query through
@@ -143,7 +143,7 @@ abstract class YDBOracleBase implements TestOracle<YDBGlobalState> {
      *
      * @return column index -&gt; tolerance
      */
-    protected Map<Integer, Double> tolerances(List<YDBAggregate> aggregates, int offset, String from) {
+    protected Map<Integer, Double> tolerances(List<YDBOracleAggregate> aggregates, int offset, String from) {
         Map<Integer, Double> tolerances = new HashMap<>();
         for (int i = 0; i < aggregates.size(); i++) {
             if (aggregates.get(i).isSumOverDouble()) {
@@ -166,7 +166,7 @@ abstract class YDBOracleBase implements TestOracle<YDBGlobalState> {
      *
      * @return the printed list
      */
-    protected static String aggregateList(List<YDBAggregate> aggregates) {
+    protected static String aggregateList(List<YDBOracleAggregate> aggregates) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < aggregates.size(); i++) {
             sb.append(i == 0 ? "" : ", ").append(YDBOracleGenerator.asString(aggregates.get(i))).append(" AS a")

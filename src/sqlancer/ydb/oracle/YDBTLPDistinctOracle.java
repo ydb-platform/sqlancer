@@ -18,7 +18,7 @@ public class YDBTLPDistinctOracle extends YDBOracleBase {
     @Override
     public void check() {
         gen.setRandomTable();
-        String cols = YDBOracleGenerator.names(Randomly.nonEmptySubset(gen.getColumns()));
+        String cols = YDBOracleGenerator.names(Randomly.nonEmptySubset(gen.getGroupableColumns()));
         String original = "SELECT DISTINCT " + cols + " FROM " + gen.from();
         String[] partitions = gen.generatePartitions();
         String branch = "SELECT " + cols + " FROM " + gen.from() + " WHERE ";
