@@ -23,6 +23,7 @@ import tech.ydb.scheme.description.ListDirectoryResult;
 import tech.ydb.table.SessionRetryContext;
 import tech.ydb.table.TableClient;
 import tech.ydb.table.description.TableDescription;
+import tech.ydb.table.values.ListValue;
 
 /**
  * The provider's JDBC connection. A statement, or the reading of its result set, that fails with a transient error of
@@ -115,6 +116,39 @@ public class YDBConnection extends SQLConnection {
             }
         }
         return tables;
+    }
+
+    /**
+     * The underlying JDBC connection, for transaction control only (autocommit, read-only, isolation, commit and
+     * rollback; see {@link YDBTxMode}). Statements still go through {@link #createStatement} and
+     * {@link #prepareStatement}, which skip transient errors.
+     *
+     * @return the driver's connection
+     */
+    public Connection getJdbcConnection() {
+        return connection;
+    }
+
+    /**
+     * BulkUpsert of rows into a table through the YDB SDK TableClient (core/recipes/ydb-sdk/bulk-upsert.md). The
+     * driver's own <code>BULK UPSERT</code> statement is not used: it caches table descriptions by path and keeps the
+     * old one after the table is dropped and created again ("Cannot parse BULK upsert: column c2 not found", observed
+     * on YDB), which SQLancer does with every new database.
+     *
+     * @param path
+     *            the table, relative to the database root, as built by {@link YDBGlobalState#buildPath}
+     * @param rows
+     *            the rows, a list of structs whose members are the written columns
+     *
+     * @throws SQLException
+     *             if the database rejects the rows
+     */
+    public void bulkUpsert(String path, ListValue rows) throws SQLException {
+        String absolutePath = absolute(path);
+        TableClient tableClient = connection.unwrap(YdbConnection.class).getCtx().getTableClient();
+        Status status = SessionRetryContext.create(tableClient).build()
+                .supplyStatus(session -> session.executeBulkUpsert(absolutePath, rows)).join();
+        check(status, "bulk upsert into " + path);
     }
 
     private SchemeClient schemeClient() throws SQLException {

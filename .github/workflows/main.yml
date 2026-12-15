@@ -698,6 +698,7 @@ jobs:
           YDB_AVAILABLE=true mvn -Djacoco.skip=true -Dtest=sqlancer.dbms.TestYDBOracles test
           YDB_AVAILABLE=true mvn -Djacoco.skip=true -Dtest=sqlancer.ydb.oracle.TestYDBReproducer test
           YDB_AVAILABLE=true mvn -Djacoco.skip=true -Dtest=sqlancer.dbms.TestYDBExpressions test
+          YDB_AVAILABLE=true mvn -Djacoco.skip=true -Dtest=sqlancer.dbms.TestYDBDml test
 
   yugabyte:
     name: DBMS Tests (YugabyteDB)
