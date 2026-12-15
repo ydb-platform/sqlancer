@@ -16,7 +16,12 @@ import sqlancer.SQLProviderAdapter;
 import sqlancer.StatementExecutor;
 import sqlancer.common.query.SQLQueryAdapter;
 import sqlancer.common.query.SQLQueryProvider;
+import sqlancer.ydb.gen.YDBAlterColumnGenerator;
+import sqlancer.ydb.gen.YDBCtasGenerator;
+import sqlancer.ydb.gen.YDBLocalIndexGenerator;
+import sqlancer.ydb.gen.YDBMaintenanceGenerator;
 import sqlancer.ydb.gen.YDBTableGenerator;
+import sqlancer.ydb.gen.YDBTtlGenerator;
 import sqlancer.ydb.gen.YDBUpsertGenerator;
 
 @AutoService(DatabaseProvider.class)
@@ -34,7 +39,18 @@ public class YDBProvider extends SQLProviderAdapter<YDBGlobalState, YDBOptions> 
      */
     public enum Action implements AbstractAction<YDBGlobalState> {
 
-        UPSERT(YDBUpsertGenerator::getQuery);
+        UPSERT(YDBUpsertGenerator::getQuery), //
+        ADD_COLUMN(YDBAlterColumnGenerator::addColumn), //
+        DROP_COLUMN(YDBAlterColumnGenerator::dropColumn), //
+        SET_COMPRESSION(YDBAlterColumnGenerator::setCompression), //
+        SET_ENCODING(YDBAlterColumnGenerator::setEncoding), //
+        ADD_LOCAL_INDEX(YDBLocalIndexGenerator::addIndex), //
+        DROP_LOCAL_INDEX(YDBLocalIndexGenerator::dropIndex), //
+        SET_TTL(YDBTtlGenerator::setTtl), //
+        RESET_TTL(YDBTtlGenerator::resetTtl), //
+        ANALYZE(YDBMaintenanceGenerator::analyze), //
+        COMPACT(YDBMaintenanceGenerator::compact), //
+        CREATE_TABLE_AS_SELECT(YDBCtasGenerator::getQuery);
 
         private final SQLQueryProvider<YDBGlobalState> sqlQueryProvider;
 
@@ -46,6 +62,13 @@ public class YDBProvider extends SQLProviderAdapter<YDBGlobalState, YDBOptions> 
         public SQLQueryAdapter getQuery(YDBGlobalState state) throws Exception {
             return sqlQueryProvider.getQuery(state);
         }
+
+        // ANALYZE fails the same way every time where column statistics are off, so a rejected one is not repeated
+        // up to --num-statement-kind-retries times
+        @Override
+        public boolean canBeRetried() {
+            return this != ANALYZE;
+        }
     }
 
     private static int mapActions(YDBGlobalState globalState, Action a) {
@@ -53,6 +76,19 @@ public class YDBProvider extends SQLProviderAdapter<YDBGlobalState, YDBOptions> 
         switch (a) {
         case UPSERT:
             return r.getInteger(1, globalState.getOptions().getMaxNumberInserts() + 1);
+        case ADD_COLUMN:
+        case DROP_COLUMN:
+        case SET_COMPRESSION:
+        case SET_ENCODING:
+        case ADD_LOCAL_INDEX:
+        case DROP_LOCAL_INDEX:
+        case SET_TTL:
+            return r.getInteger(0, 3);
+        case RESET_TTL:
+        case ANALYZE:
+        case COMPACT:
+        case CREATE_TABLE_AS_SELECT:
+            return r.getInteger(0, 2);
         default:
             throw new AssertionError(a);
         }

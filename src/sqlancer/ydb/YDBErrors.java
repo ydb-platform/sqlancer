@@ -117,6 +117,66 @@ public final class YDBErrors {
         // column is written
     }
 
+    /**
+     * Errors of ALTER TABLE ADD COLUMN, DROP COLUMN and ALTER COLUMN. A TTL column cannot be dropped
+     * (core/concepts/ttl.md); a column table says so in the words below.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addAlterTableErrors(ExpectedErrors errors) {
+        errors.add("Incorrect ttl column - not found in scheme"); // ttl.md; observed on YDB
+    }
+
+    /**
+     * Errors of ADD INDEX ... LOCAL and DROP INDEX on column tables: a second index of the same kind on a column, an
+     * index the database does not have (the name registry disagrees with it), the min_max index a TTL depends on
+     * (core/yql/reference/syntax/create_table/with.md).
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addLocalIndexErrors(ExpectedErrors errors) {
+        errors.add("it already has BLOOM_FILTER index"); // observed on YDB
+        errors.add("it already has MIN_MAX index"); // observed on YDB
+        errors.add("Unknown index for drop"); // observed on YDB
+        errors.add("TTL column must either be the first PK column, or have a MIN_MAX index"); // with.md
+    }
+
+    /**
+     * Errors of ALTER TABLE SET (TTL = ...): a column table needs the TTL column to be the first key column or to have
+     * a min_max index (core/yql/reference/syntax/create_table/with.md), and the schema read back from the database does
+     * not keep the order of the key columns.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addTtlErrors(ExpectedErrors errors) {
+        errors.add("TTL column must either be the first PK column, or have a MIN_MAX index"); // with.md
+    }
+
+    /**
+     * Errors of ANALYZE: ANALYZE ... SAMPLE (core/yql/reference/syntax/analyze.md) is switched off on this database.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addAnalyzeErrors(ExpectedErrors errors) {
+        errors.add("ANALYZE sampling is disabled"); // observed on YDB
+        errors.add("ANALYZE command is not supported because `EnableColumnStatistics` feature flag is off");
+    }
+
+    /**
+     * Errors of ALTER TABLE ... COMPACT: CASCADE compacts secondary indexes too (core/yql/reference/syntax/alter_table/
+     * compact.md), and column tables have none.
+     *
+     * @param errors
+     *            the expected errors to add to
+     */
+    public static void addCompactErrors(ExpectedErrors errors) {
+        errors.add("Cascade compaction is not supported for column tables"); // observed on YDB
+    }
+
     public static boolean isTransient(StatusCode code) {
         if (code == StatusCode.TRANSPORT_UNAVAILABLE) {
             TRANSPORT_UNAVAILABLE.incrementAndGet();

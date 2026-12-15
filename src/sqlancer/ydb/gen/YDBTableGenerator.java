@@ -73,12 +73,18 @@ public final class YDBTableGenerator {
             }
             sb.append(", ");
         }
-        sb.append("PRIMARY KEY (").append(String.join(", ", Randomly.nonEmptySubset(keyColumns, keyColumns.size())))
-                .append("))");
+        List<String> primaryKey = Randomly.nonEmptySubset(keyColumns, keyColumns.size());
+        sb.append("PRIMARY KEY (").append(String.join(", ", primaryKey)).append("))");
+        List<String> options = YDBTableOptions.getOptions(r, columnTable ? YDBStoreType.COLUMN : YDBStoreType.ROW,
+                primaryKey.get(0), columns.get(keyColumns.indexOf(primaryKey.get(0))).type);
         if (columnTable) {
             sb.append(" PARTITION BY HASH(").append(String.join(", ", Randomly.nonEmptySubset(keyColumns))).append(")");
             sb.append(" WITH (STORE = COLUMN, AUTO_PARTITIONING_MIN_PARTITIONS_COUNT = ")
-                    .append(r.getInteger(1, MAX_COLUMN_TABLE_PARTITIONS + 1)).append(")");
+                    .append(r.getInteger(1, MAX_COLUMN_TABLE_PARTITIONS + 1));
+            options.forEach(o -> sb.append(", ").append(o));
+            sb.append(")");
+        } else if (!options.isEmpty()) {
+            sb.append(" WITH (").append(String.join(", ", options)).append(")");
         }
         ExpectedErrors errors = new ExpectedErrors();
         YDBErrors.addCreateTableErrors(errors);

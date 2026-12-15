@@ -57,6 +57,18 @@ public final class YDBBugs {
     // a column is not generated in its own IN list (a literal takes its place)
     public static boolean inListWithItsOwnColumn = true;
 
+    // ADD COLUMN or DROP COLUMN of a column table followed by writes crashes the node: VERIFY "Schema at index 1 was
+    // different" in columnshard/operations/batch_builder/restore.cpp while existing rows are merged
+    public static boolean alterColumnOfColumnTables = true;
+
+    // CREATE TABLE ... AS SELECT with some WHERE predicates fails with GENERIC_ERROR whose issues hold only warnings
+    // ("At function: PersistableRepr"); while the flag is set this answer is expected
+    public static boolean ctasFailsWithoutErrorIssue = true;
+
+    // after ALTER COLUMN SET COMPRESSION or SET ENCODING of a column table, writes and reads of that table crash the
+    // node: VERIFY "it != Accessors.end()" in program/collection.h:504; while the flag is set neither is generated
+    public static boolean columnCompressionOrEncodingChange = true;
+
     private YDBBugs() {
     }
 
