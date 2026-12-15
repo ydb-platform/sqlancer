@@ -14,10 +14,11 @@ import sqlancer.ydb.YDBGlobalState;
 import sqlancer.ydb.YDBSchema.YDBColumn;
 import sqlancer.ydb.YDBSchema.YDBDataType;
 import sqlancer.ydb.YDBSchema.YDBTable;
+import sqlancer.ydb.YDBSchema.YDBTypeKind;
 import sqlancer.ydb.YDBToStringVisitor;
-import sqlancer.ydb.ast.YDBAggregate;
-import sqlancer.ydb.ast.YDBAggregate.YDBAggregateFunction;
 import sqlancer.ydb.ast.YDBExpression;
+import sqlancer.ydb.ast.YDBOracleAggregate;
+import sqlancer.ydb.ast.YDBOracleAggregate.YDBAggregateFunction;
 import sqlancer.ydb.ast.YDBSelect;
 import sqlancer.ydb.gen.YDBExpressionGenerator;
 
@@ -82,6 +83,21 @@ public class YDBOracleGenerator extends YDBExpressionGenerator implements
         return table.getColumns();
     }
 
+    /**
+     * The columns that may be GROUP BY keys or DISTINCT columns: Json and JsonDocument are not ("Expected hashable and
+     * equatable type for key column", observed on YDB), the same types that are not comparable.
+     *
+     * @return the columns, non-empty
+     */
+    public List<YDBColumn> getGroupableColumns() {
+        List<YDBColumn> groupable = table.getColumns().stream().filter(c -> c.getPrimitiveType().isComparable())
+                .collect(Collectors.toList());
+        if (groupable.isEmpty()) {
+            throw new IgnoreMeException();
+        }
+        return groupable;
+    }
+
     public static String asString(YDBExpression expr) {
         return YDBToStringVisitor.asString(expr);
     }
@@ -105,22 +121,27 @@ public class YDBOracleGenerator extends YDBExpressionGenerator implements
      *
      * @return the aggregate
      */
-    public YDBAggregate generateAggregate() {
-        List<YDBColumn> summable = table.getColumns().stream().filter(c -> YDBAggregate.canSum(c.getPrimitiveType()))
+    public YDBOracleAggregate generateFoldableAggregate() {
+        List<YDBColumn> summable = table.getColumns().stream()
+                .filter(c -> YDBOracleAggregate.canSum(c.getPrimitiveType())).collect(Collectors.toList());
+        List<YDBColumn> comparable = table.getColumns().stream().filter(c -> c.getPrimitiveType().isComparable())
                 .collect(Collectors.toList());
         while (true) {
-            switch (Randomly.fromOptions(YDBAggregateFunction.values())) {
+            YDBAggregateFunction function = Randomly.fromOptions(YDBAggregateFunction.values());
+            switch (function) {
             case MIN:
-                return new YDBAggregate(YDBAggregateFunction.MIN, Randomly.fromList(table.getColumns()));
             case MAX:
-                return new YDBAggregate(YDBAggregateFunction.MAX, Randomly.fromList(table.getColumns()));
+                if (comparable.isEmpty()) {
+                    continue;
+                }
+                return new YDBOracleAggregate(function, Randomly.fromList(comparable));
             case SUM:
                 if (summable.isEmpty()) {
                     continue;
                 }
-                return new YDBAggregate(YDBAggregateFunction.SUM, Randomly.fromList(summable));
+                return new YDBOracleAggregate(YDBAggregateFunction.SUM, Randomly.fromList(summable));
             case COUNT:
-                return new YDBAggregate(YDBAggregateFunction.COUNT,
+                return new YDBOracleAggregate(YDBAggregateFunction.COUNT,
                         Randomly.getBoolean() ? null : Randomly.fromList(table.getColumns()));
             default:
                 throw new AssertionError();
@@ -153,7 +174,7 @@ public class YDBOracleGenerator extends YDBExpressionGenerator implements
     protected YDBExpression generateExpression(YDBDataType type, int depth) {
         if (!aggregateColumns.isEmpty() && depth < globalState.getOptions().getMaxExpressionDepth()
                 && Randomly.getBoolean()) {
-            YDBAggregate aggregate = aggregateOfType(type);
+            YDBOracleAggregate aggregate = aggregateOfType(type);
             if (aggregate != null) {
                 return aggregate;
             }
@@ -163,24 +184,24 @@ public class YDBOracleGenerator extends YDBExpressionGenerator implements
 
     // SUM over Double is left out of predicates: its last bits depend on the order of summation, so a group near the
     // boundary could fall into two partitions or none
-    private YDBAggregate aggregateOfType(YDBDataType type) {
-        List<YDBAggregate> candidates = new ArrayList<>();
+    private YDBOracleAggregate aggregateOfType(YDBDataType type) {
+        List<YDBOracleAggregate> candidates = new ArrayList<>();
         for (YDBColumn column : aggregateColumns) {
             YDBDataType columnType = column.getPrimitiveType();
-            if (columnType == type) {
-                candidates.add(new YDBAggregate(YDBAggregateFunction.MIN, column));
-                candidates.add(new YDBAggregate(YDBAggregateFunction.MAX, column));
+            if (columnType == type && type.isComparable()) {
+                candidates.add(new YDBOracleAggregate(YDBAggregateFunction.MIN, column));
+                candidates.add(new YDBOracleAggregate(YDBAggregateFunction.MAX, column));
             }
             if (type == YDBDataType.UINT64) {
-                candidates.add(new YDBAggregate(YDBAggregateFunction.COUNT, column));
+                candidates.add(new YDBOracleAggregate(YDBAggregateFunction.COUNT, column));
             }
-            if (type == YDBDataType.UINT64 && columnType == YDBDataType.UINT64 || type == YDBDataType.INT64
-                    && (columnType == YDBDataType.INT32 || columnType == YDBDataType.INT64)) {
-                candidates.add(new YDBAggregate(YDBAggregateFunction.SUM, column));
+            if (type == YDBDataType.UINT64 && columnType.getKind() == YDBTypeKind.UNSIGNED
+                    || type == YDBDataType.INT64 && columnType.getKind() == YDBTypeKind.SIGNED) {
+                candidates.add(new YDBOracleAggregate(YDBAggregateFunction.SUM, column));
             }
         }
         if (type == YDBDataType.UINT64) {
-            candidates.add(new YDBAggregate(YDBAggregateFunction.COUNT, null));
+            candidates.add(new YDBOracleAggregate(YDBAggregateFunction.COUNT, null));
         }
         return candidates.isEmpty() ? null : Randomly.fromList(candidates);
     }
