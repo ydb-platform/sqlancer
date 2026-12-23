@@ -9,6 +9,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import sqlancer.IgnoreMeException;
 import sqlancer.SQLConnection;
@@ -33,7 +35,9 @@ import tech.ydb.table.values.ListValue;
  */
 public class YDBConnection extends SQLConnection {
 
+    private static final Pattern IDENTIFIER = Pattern.compile("`([^`]+)`");
     private final Connection connection;
+    private final Map<String, YDBStoreType> stores = new LinkedHashMap<>();
 
     public YDBConnection(Connection connection) {
         super(connection);
@@ -42,12 +46,12 @@ public class YDBConnection extends SQLConnection {
 
     @Override
     public Statement createStatement() throws SQLException {
-        return skippingTransient(connection.createStatement(), Statement.class);
+        return skippingTransient(connection.createStatement(), Statement.class, "");
     }
 
     @Override
     public Statement prepareStatement(String sql) throws SQLException {
-        return skippingTransient(connection.prepareStatement(sql), PreparedStatement.class);
+        return skippingTransient(connection.prepareStatement(sql), PreparedStatement.class, sql);
     }
 
     /**
@@ -98,6 +102,7 @@ public class YDBConnection extends SQLConnection {
      */
     public Map<String, YDBStoreType> listTables(String path) throws SQLException {
         Result<ListDirectoryResult> result = schemeClient().listDirectory(absolute(path)).join();
+        stores.clear();
         Map<String, YDBStoreType> tables = new LinkedHashMap<>();
         if (result.getStatus().getCode() == StatusCode.SCHEME_ERROR) {
             return tables; // "Path not found"
@@ -115,7 +120,22 @@ public class YDBConnection extends SQLConnection {
                 break;
             }
         }
+        tables.forEach((name, store) -> stores.put(path + "/" + name, store));
         return tables;
+    }
+
+    // Generated SQL quotes every table path. A row table, an unknown identifier or no path is insufficient
+    // evidence to recognise a column-store failure.
+    static boolean columnOnly(String sql, Map<String, YDBStoreType> types) {
+        Matcher names = IDENTIFIER.matcher(sql);
+        boolean found = false;
+        while (names.find()) {
+            if (types.get(names.group(1)) != YDBStoreType.COLUMN) {
+                return false;
+            }
+            found = true;
+        }
+        return found;
     }
 
     /**
@@ -171,17 +191,22 @@ public class YDBConnection extends SQLConnection {
 
     // a result set a wrapped statement returns is wrapped too: reading it can fail with a transient error as well
     @SuppressWarnings("unchecked")
-    private static <T> T skippingTransient(T target, Class<T> type) {
+    private <T> T skippingTransient(T target, Class<T> type, String preparedSql) {
         return (T) Proxy.newProxyInstance(YDBConnection.class.getClassLoader(), new Class<?>[] { type },
                 (proxy, method, args) -> {
+                    String sql = type == Statement.class && method.getName().startsWith("execute") && args != null
+                            && args.length > 0 && args[0] instanceof String ? (String) args[0] : preparedSql;
                     try {
                         Object result = method.invoke(target, args);
                         return method.getReturnType() == ResultSet.class && result != null
-                                ? skippingTransient((ResultSet) result, ResultSet.class) : result;
+                                ? skippingTransient((ResultSet) result, ResultSet.class, sql) : result;
                     } catch (InvocationTargetException e) {
                         Throwable cause = e.getCause();
                         if (YDBErrors.isTransient(cause)) {
                             System.err.println("YDB transient error, skipped: " + oneLine(cause.getMessage()));
+                            throw new IgnoreMeException();
+                        }
+                        if (YDBBugs.reportKnownError(cause, sql, columnOnly(sql, stores))) {
                             throw new IgnoreMeException();
                         }
                         throw cause;

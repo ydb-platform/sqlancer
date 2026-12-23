@@ -104,6 +104,16 @@ public class TestYDBSchemaOperations {
     }
 
     @Test
+    public void testColumnChangesAreGenerated() {
+        YDBGlobalState state = state(table("t", YDBStoreType.COLUMN, column("k", YDBDataType.INT64, false, true),
+                column("v", YDBDataType.UTF8, true, false)));
+        assertFalse(generate(state, YDBAlterColumnGenerator::addColumn).isEmpty());
+        assertFalse(generate(state, YDBAlterColumnGenerator::dropColumn).isEmpty());
+        assertFalse(generate(state, YDBAlterColumnGenerator::setCompression).isEmpty());
+        assertFalse(generate(state, YDBAlterColumnGenerator::setEncoding).isEmpty());
+    }
+
+    @Test
     public void testColumnTableOnlyStatementsSkipRowTables() {
         YDBGlobalState rowOnly = state(fullTable("r", YDBStoreType.ROW));
         assertThrows(IgnoreMeException.class, () -> YDBAlterColumnGenerator.setCompression(rowOnly));

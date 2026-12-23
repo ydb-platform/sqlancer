@@ -8,7 +8,6 @@ import sqlancer.IgnoreMeException;
 import sqlancer.Randomly;
 import sqlancer.common.query.ExpectedErrors;
 import sqlancer.common.query.SQLQueryAdapter;
-import sqlancer.ydb.YDBBugs;
 import sqlancer.ydb.YDBErrors;
 import sqlancer.ydb.YDBGlobalState;
 import sqlancer.ydb.YDBSchema.YDBColumn;
@@ -71,9 +70,6 @@ public final class YDBCtasGenerator {
             // for the parameter parser must be "??" here
             sb.append(" WHERE ").append(YDBToStringVisitor.asString(gen.generatePredicate()).replace("????", "??"));
             YDBErrors.addExpressionErrors(errors);
-        }
-        if (YDBBugs.ctasFailsWithoutErrorIssue) {
-            errors.addRegexString("(?s)GENERIC_ERROR.*At function: PersistableRepr");
         }
         return new SQLQueryAdapter(sb.toString(), errors, true);
     }

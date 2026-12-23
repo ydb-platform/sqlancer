@@ -39,6 +39,7 @@ public class TestYDBReproducer {
     public void testMismatchAndUnexpectedError() throws Exception {
         assumeTrue(TestConfig.isEnvironmentTrue("YDB_AVAILABLE"));
         YDBOptions options = new YDBOptions();
+        options.url = System.getenv().getOrDefault("YDB_URL", options.url);
         YDBGlobalState state = new YDBGlobalState();
         state.setRandomly(new Randomly(0));
         state.setMainOptions(MainOptions.DEFAULT_OPTIONS);

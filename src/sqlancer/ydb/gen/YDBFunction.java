@@ -27,7 +27,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Predicate;
 
-import sqlancer.ydb.YDBBugs;
 import sqlancer.ydb.YDBSchema.YDBDataType;
 import sqlancer.ydb.YDBSchema.YDBTypeKind;
 
@@ -65,10 +64,10 @@ public enum YDBFunction {
             t -> t.getKind() == YDBTypeKind.SIGNED || t.getKind() == YDBTypeKind.FLOATING
                     || t.getKind() == YDBTypeKind.DECIMAL || t.getKind() == YDBTypeKind.INTERVAL,
             1), //
-    MIN_OF("MIN_OF(%s, %s)", YDBFunction::isMinMaxArgument, 2), //
-    MAX_OF("MAX_OF(%s, %s)", YDBFunction::isMinMaxArgument, 2), //
-    GREATEST("GREATEST(%s, %s, %s)", YDBFunction::isMinMaxArgument, 3), //
-    LEAST("LEAST(%s, %s)", YDBFunction::isMinMaxArgument, 2), //
+    MIN_OF("MIN_OF(%s, %s)", YDBDataType::isComparable, 2), //
+    MAX_OF("MAX_OF(%s, %s)", YDBDataType::isComparable, 2), //
+    GREATEST("GREATEST(%s, %s, %s)", YDBDataType::isComparable, 3), //
+    LEAST("LEAST(%s, %s)", YDBDataType::isComparable, 2), //
     // udf/list/string.md
     STRING_CONTAINS("String::Contains(%s, %s)", BOOL, STRING, STRING), //
     STRING_HAS_PREFIX("String::HasPrefix(%s, %s)", BOOL, STRING, STRING), //
@@ -233,13 +232,6 @@ public enum YDBFunction {
      */
     public List<YDBDataType> getArgumentTypes(YDBDataType result) {
         return typeVariable == null ? argumentTypes : Collections.nCopies(argumentTypes.size(), result);
-    }
-
-    private static boolean isMinMaxArgument(YDBDataType type) {
-        if (YDBBugs.minMaxOfWideDateTypes && type.isWideDate()) {
-            return false;
-        }
-        return type.isComparable();
     }
 
     public static List<YDBFunction> returning(YDBDataType type) {

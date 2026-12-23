@@ -26,6 +26,7 @@ import sqlancer.MainOptions;
 import sqlancer.Randomly;
 import sqlancer.common.query.ExpectedErrors;
 import sqlancer.common.schema.AbstractTables;
+import sqlancer.ydb.YDBBugs;
 import sqlancer.ydb.YDBConnection;
 import sqlancer.ydb.YDBErrors;
 import sqlancer.ydb.YDBGlobalState;
@@ -63,6 +64,7 @@ public class TestYDBExpressions {
     public void testExpressionsAndAggregates() throws Exception {
         assumeTrue(TestConfig.isEnvironmentTrue("YDB_AVAILABLE"));
         YDBOptions options = new YDBOptions();
+        options.url = System.getenv().getOrDefault("YDB_URL", options.url);
         YDBGlobalState state = new YDBGlobalState();
         state.setRandomly(new Randomly(7));
         state.setMainOptions(MainOptions.DEFAULT_OPTIONS);
@@ -90,14 +92,14 @@ public class TestYDBExpressions {
                         for (int i = 0; i < EXPRESSIONS_PER_TYPE; i++) {
                             String sql = "SELECT " + YDBToStringVisitor.asString(gen.generateExpression(type))
                                     + " AS r FROM " + YDBGlobalState.quote(table.getPath());
-                            check(raw, sql, type, failures, counts);
+                            check(raw, table, sql, type, failures, counts);
                         }
                     }
                     for (int i = 0; i < AGGREGATES; i++) {
                         YDBAggregate aggregate = gen.generateAggregate();
                         String sql = "SELECT " + YDBToStringVisitor.asString(aggregate) + " AS r FROM "
                                 + YDBGlobalState.quote(table.getPath());
-                        check(raw, sql, aggregate.getResultType(), failures, counts);
+                        check(raw, table, sql, aggregate.getResultType(), failures, counts);
                     }
                 }
             } finally {
@@ -108,6 +110,8 @@ public class TestYDBExpressions {
         }
         System.out.println("TestYDBExpressions: " + counts);
         failures.forEach(System.out::println);
+        assertTrue(counts.getOrDefault("ok", 0) > 0, "no successful expression");
+        assertEquals(0, YDBErrors.getTransportUnavailableCount());
         assertTrue(failures.isEmpty(),
                 failures.size() + " failures, the first: " + (failures.isEmpty() ? "" : failures.get(0)));
     }
@@ -150,7 +154,7 @@ public class TestYDBExpressions {
         execute(raw, sb.toString());
     }
 
-    private void check(Connection raw, String sql, YDBDataType expectedType, List<String> failures,
+    private void check(Connection raw, YDBTable table, String sql, YDBDataType expectedType, List<String> failures,
             Map<String, Integer> counts) {
         log(sql);
         try (Statement s = raw.createStatement(); ResultSet rs = s.executeQuery(sql)) {
@@ -178,7 +182,9 @@ public class TestYDBExpressions {
             transientInARow = 0;
             ExpectedErrors errors = new ExpectedErrors();
             YDBErrors.addExpressionErrors(errors);
-            if (errors.errorIsExpected(message)) {
+            if (YDBBugs.reportKnownError(e, sql, table.getStoreType() == YDBStoreType.COLUMN)) {
+                outcome("KNOWN_BUG", message, counts);
+            } else if (errors.errorIsExpected(message)) {
                 outcome("expected error", message, counts);
             } else {
                 failures.add("error " + message + " IN " + sql);

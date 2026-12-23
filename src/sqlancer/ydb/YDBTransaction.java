@@ -110,9 +110,10 @@ public class YDBTransaction extends SQLQueryAdapter {
             mode.apply(jdbc);
             jdbc.setAutoCommit(false);
             for (int i = 0; i < statements.size(); i++) {
-                // stays the outcome if the statement throws IgnoreMeException (a transient error); overwritten
+                // stays the outcome if the statement throws IgnoreMeException (a transient error or known bug);
+                // overwritten
                 // otherwise
-                outcome = "skipped: transient error in statement " + (i + 1);
+                outcome = "skipped: transient error or known bug in statement " + (i + 1);
                 try (Statement s = connection.createStatement()) {
                     s.execute(statements.get(i));
                 } catch (SQLException e) {
