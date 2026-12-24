@@ -1,0 +1,43 @@
+name: ydb-ddl-coverage
+
+# Fails when the YQL grammar on ydb-platform/ydb main has DDL changes that the snapshot and the mapping in
+# scripts/ydb do not have yet; see "DDL coverage" in docs/testing-ydb.md.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'scripts/ydb/ddl-*'
+      - '.github/workflows/ydb-ddl-coverage.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'scripts/ydb/ddl-*'
+      - '.github/workflows/ydb-ddl-coverage.yml'
+
+jobs:
+  ddl-coverage:
+    name: YDB DDL coverage against the YQL grammar
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Self-test
+        run: python3 scripts/ydb/ddl-coverage.py --self-test
+      - name: Diff against the grammar on ydb-platform/ydb main
+        run: |
+          mkdir -p target
+          python3 scripts/ydb/ddl-coverage.py --diff --out target/ddl-coverage.md
+      - name: Summary
+        if: always()
+        run: '[ -f target/ddl-coverage.md ] && cat target/ddl-coverage.md >> "$GITHUB_STEP_SUMMARY" || true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ddl-coverage
+          path: target/ddl-coverage.md
+          if-no-files-found: ignore
