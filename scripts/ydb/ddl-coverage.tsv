@@ -1,0 +1,194 @@
+# What the SQLancer YDB provider generates of the DDL of YQL. Maintained by hand; checked by ddl-coverage.py.
+# Tab-separated: construct, status, generator, note. The construct names come from ddl-grammar-snapshot.txt.
+# Status: covered | partial | not-generated | out-of-scope (a statement of sql_stmt_core that is not a schema statement).
+# Constructs under a not-generated or out-of-scope line need no lines of their own.
+
+# Statements
+sql_stmt_core :: pragma_stmt	out-of-scope		session setting
+sql_stmt_core :: select_stmt	out-of-scope		query
+sql_stmt_core :: named_nodes_stmt	out-of-scope		named expression
+sql_stmt_core :: create_table_stmt	partial	YDBTableGenerator, YDBCtasGenerator, YDBTwinOracle	see the constructs of create_table_stmt below
+sql_stmt_core :: drop_table_stmt	partial	YDBProvider.createDatabase	only to empty the database directory before a run, not a random action
+sql_stmt_core :: use_stmt	out-of-scope		session setting
+sql_stmt_core :: into_table_stmt	out-of-scope		DML
+sql_stmt_core :: commit_stmt	out-of-scope		transaction control
+sql_stmt_core :: update_stmt	out-of-scope		DML
+sql_stmt_core :: delete_stmt	out-of-scope		DML
+sql_stmt_core :: rollback_stmt	out-of-scope		transaction control
+sql_stmt_core :: declare_stmt	out-of-scope		parameter declaration
+sql_stmt_core :: import_stmt	out-of-scope		YQL library
+sql_stmt_core :: export_stmt	out-of-scope		YQL library
+sql_stmt_core :: alter_table_stmt	partial	YDBAlterColumnGenerator, YDBLocalIndexGenerator, YDBTtlGenerator, YDBMaintenanceGenerator	one action per statement; see alter_table_action below
+sql_stmt_core :: alter_external_table_stmt	not-generated
+sql_stmt_core :: do_stmt	out-of-scope		YQL action
+sql_stmt_core :: define_action_or_subquery_stmt	out-of-scope		YQL action
+sql_stmt_core :: if_stmt	out-of-scope		YQL control flow
+sql_stmt_core :: for_stmt	out-of-scope		YQL control flow
+sql_stmt_core :: values_stmt	out-of-scope		query
+sql_stmt_core :: create_user_stmt	not-generated
+sql_stmt_core :: alter_user_stmt	not-generated
+sql_stmt_core :: create_group_stmt	not-generated
+sql_stmt_core :: alter_group_stmt	not-generated
+sql_stmt_core :: drop_role_stmt	not-generated
+sql_stmt_core :: create_object_stmt	not-generated
+sql_stmt_core :: alter_object_stmt	not-generated
+sql_stmt_core :: drop_object_stmt	not-generated
+sql_stmt_core :: create_external_data_source_stmt	not-generated
+sql_stmt_core :: alter_external_data_source_stmt	not-generated
+sql_stmt_core :: drop_external_data_source_stmt	not-generated
+sql_stmt_core :: create_replication_stmt	not-generated
+sql_stmt_core :: drop_replication_stmt	not-generated
+sql_stmt_core :: create_topic_stmt	not-generated
+sql_stmt_core :: alter_topic_stmt	not-generated
+sql_stmt_core :: drop_topic_stmt	not-generated
+sql_stmt_core :: grant_permissions_stmt	not-generated
+sql_stmt_core :: revoke_permissions_stmt	not-generated
+sql_stmt_core :: alter_table_store_stmt	not-generated
+sql_stmt_core :: upsert_object_stmt	not-generated
+sql_stmt_core :: create_view_stmt	not-generated
+sql_stmt_core :: drop_view_stmt	not-generated
+sql_stmt_core :: alter_replication_stmt	not-generated
+sql_stmt_core :: create_resource_pool_stmt	not-generated
+sql_stmt_core :: alter_resource_pool_stmt	not-generated
+sql_stmt_core :: drop_resource_pool_stmt	not-generated
+sql_stmt_core :: create_backup_collection_stmt	not-generated
+sql_stmt_core :: alter_backup_collection_stmt	not-generated
+sql_stmt_core :: drop_backup_collection_stmt	not-generated
+sql_stmt_core :: analyze_stmt	partial	YDBMaintenanceGenerator.analyze	one table per statement
+sql_stmt_core :: create_resource_pool_classifier_stmt	not-generated
+sql_stmt_core :: alter_resource_pool_classifier_stmt	not-generated
+sql_stmt_core :: drop_resource_pool_classifier_stmt	not-generated
+sql_stmt_core :: backup_stmt	not-generated
+sql_stmt_core :: restore_stmt	not-generated
+sql_stmt_core :: alter_sequence_stmt	not-generated
+sql_stmt_core :: create_transfer_stmt	not-generated
+sql_stmt_core :: alter_transfer_stmt	not-generated
+sql_stmt_core :: drop_transfer_stmt	not-generated
+sql_stmt_core :: alter_database_stmt	not-generated
+sql_stmt_core :: show_create_table_stmt	not-generated
+sql_stmt_core :: create_streaming_query_stmt	not-generated
+sql_stmt_core :: alter_streaming_query_stmt	not-generated
+sql_stmt_core :: drop_streaming_query_stmt	not-generated
+sql_stmt_core :: create_secret_stmt	not-generated
+sql_stmt_core :: alter_secret_stmt	not-generated
+sql_stmt_core :: drop_secret_stmt	not-generated
+sql_stmt_core :: truncate_table_stmt	not-generated
+sql_stmt_core :: materialize_stmt	out-of-scope		query
+sql_stmt_core :: create_symlink_stmt	not-generated
+sql_stmt_core :: drop_symlink_stmt	not-generated
+sql_stmt_core :: kill_session_stmt	not-generated
+sql_stmt_core :: checksum_table_stmt	not-generated
+
+# CREATE TABLE
+create_table_stmt :: [OR REPLACE]	not-generated
+create_table_stmt :: TABLE	covered	YDBTableGenerator, YDBCtasGenerator, YDBTwinOracle	row and column tables
+create_table_stmt :: TABLESTORE	not-generated
+create_table_stmt :: EXTERNAL TABLE	not-generated
+create_table_stmt :: TEMP TABLE	not-generated
+create_table_stmt :: TEMPORARY TABLE	not-generated
+create_table_stmt :: [IF NOT EXISTS]	not-generated
+create_table_stmt :: [table_inherits]	not-generated
+create_table_stmt :: [table_partition_by]	covered	YDBTableGenerator, YDBCtasGenerator, YDBTwinOracle	PARTITION BY HASH on column tables: always in YDBTableGenerator, optional in CTAS
+create_table_stmt :: [with_table_settings]	partial	YDBTableGenerator, YDBTableOptions, YDBTtlGenerator, YDBCtasGenerator	STORE, AUTO_PARTITIONING_*, UNIFORM_PARTITIONS, PARTITION_AT_KEYS, KEY_BLOOM_FILTER, TTL; the other settings are not generated
+create_table_stmt :: [table_tablestore]	not-generated
+create_table_stmt :: [table_as_source]	partial	YDBCtasGenerator	AS SELECT columns FROM one table [WHERE], into a column table only; AS VALUES is not generated
+create_table_entry :: column_schema	covered	YDBTableGenerator
+create_table_entry :: table_constraint	partial	YDBTableGenerator	PRIMARY KEY only
+create_table_entry :: table_index	not-generated		indexes are only added by ALTER TABLE ADD INDEX
+create_table_entry :: family_entry	not-generated
+create_table_entry :: changefeed	not-generated
+create_table_entry :: an_id_schema	not-generated		a column name without a type
+create_table_entry :: table_statistics	not-generated
+table_constraint :: PRIMARY KEY LPAREN an_id (COMMA an_id)* RPAREN	covered	YDBTableGenerator, YDBCtasGenerator	one or two key columns
+table_constraint :: PARTITION BY LPAREN an_id (COMMA an_id)* RPAREN	not-generated
+table_constraint :: ORDER BY LPAREN column_order_by_specification (COMMA column_order_by_specification)* RPAREN	not-generated
+
+# Columns (CREATE TABLE and ALTER TABLE ADD COLUMN)
+an_id_schema :: id_schema	covered	YDBTableGenerator	plain names c0, c1, ...
+an_id_schema :: STRING_VALUE	not-generated
+id_schema :: identifier	covered	YDBTableGenerator
+id_schema :: keyword_compat	not-generated		keywords as column names are not generated
+id_schema :: keyword_expr_uncompat	not-generated
+id_schema :: keyword_select_uncompat	not-generated
+id_schema :: keyword_in_uncompat	not-generated
+id_schema :: keyword_window_uncompat	not-generated
+id_schema :: keyword_hint_uncompat	not-generated
+id_schema :: keyword_pattern_uncompat	not-generated
+id_schema :: keyword_skip_uncompat	not-generated
+column_option_list :: column_option_list_space	covered	YDBTableGenerator, YDBAlterColumnGenerator
+column_option_list :: column_option_list_comma	not-generated
+column_option :: family_relation	not-generated
+column_option :: nullability	partial	YDBTableGenerator, YDBAlterColumnGenerator	NOT NULL; an explicit NULL is not generated
+column_option :: default_value	partial	YDBAlterColumnGenerator.addColumn	a literal, in ADD COLUMN on row tables only; never in CREATE TABLE
+column_option :: compression	partial	YDBAlterColumnGenerator.addColumn	in ADD COLUMN on column tables only; never in CREATE TABLE
+column_option :: encoding	partial	YDBAlterColumnGenerator.addColumn	in ADD COLUMN on column tables only; never in CREATE TABLE
+column_option :: generated_always	not-generated
+nullability :: [NOT]	covered	YDBTableGenerator, YDBAlterColumnGenerator
+compression :: [compression_setting_entry (COMMA compression_setting_entry)*]	covered	YDBAlterColumnGenerator	algorithm = off, lz4, zstd; level for zstd; also the empty COMPRESSION()
+compression_setting_value :: integer	covered	YDBAlterColumnGenerator	level
+compression_setting_value :: id	covered	YDBAlterColumnGenerator	algorithm
+encoding :: [encoding_config (COMMA encoding_config)*]	partial	YDBAlterColumnGenerator	one of DICT, OFF; also the empty ENCODING(); never several
+encoding_config :: [LPAREN (encoding_setting_entry (COMMA encoding_setting_entry)*)? COMMA? RPAREN]	not-generated
+
+# WITH (...) of CREATE TABLE and SET (...) of ALTER TABLE
+table_setting_value :: id	covered	YDBTableOptions	ENABLED, DISABLED, COLUMN
+table_setting_value :: STRING_VALUE	not-generated
+table_setting_value :: integer	covered	YDBTableOptions
+table_setting_value :: split_boundaries	partial	YDBTableOptions	PARTITION_AT_KEYS on row tables with an integer first key column
+table_setting_value :: ttl_tier_list ON an_id (AS (SECONDS | MILLISECONDS | MICROSECONDS | NANOSECONDS))?	partial	YDBTtlGenerator	Interval ON a Timestamp column of a column table, only intervals that expire nothing; no AS unit
+table_setting_value :: bool_value	not-generated
+table_setting_value :: real	not-generated
+split_boundaries :: LPAREN literal_value_list (COMMA literal_value_list)* RPAREN	not-generated		boundaries of a composite key
+split_boundaries :: literal_value_list	covered	YDBTableOptions
+ttl_tier_list :: [ttl_tier_action (COMMA expr ttl_tier_action)*]	not-generated		neither an explicit DELETE nor tiers TO EXTERNAL DATA SOURCE
+
+# ALTER TABLE
+alter_table_action :: alter_table_add_column	covered	YDBAlterColumnGenerator.addColumn	row and column tables
+alter_table_action :: alter_table_drop_column	covered	YDBAlterColumnGenerator.dropColumn	non-key columns
+alter_table_action :: alter_table_alter_column	not-generated		SET FAMILY
+alter_table_action :: alter_table_add_column_family	not-generated
+alter_table_action :: alter_table_alter_column_family	not-generated
+alter_table_action :: alter_table_set_table_setting_uncompat	not-generated
+alter_table_action :: alter_table_set_table_setting_compat	partial	YDBTtlGenerator.setTtl	only SET (TTL = ...), column tables only
+alter_table_action :: alter_table_reset_table_setting	partial	YDBTtlGenerator.resetTtl	only RESET (TTL)
+alter_table_action :: alter_table_add_index	partial	YDBLocalIndexGenerator.addIndex	local indexes of column tables only
+alter_table_action :: alter_table_drop_index	covered	YDBLocalIndexGenerator.dropIndex	the local indexes added by addIndex
+alter_table_action :: alter_table_rename_to	not-generated
+alter_table_action :: alter_table_add_changefeed	not-generated
+alter_table_action :: alter_table_alter_changefeed	not-generated
+alter_table_action :: alter_table_drop_changefeed	not-generated
+alter_table_action :: alter_table_rename_index_to	not-generated
+alter_table_action :: alter_table_alter_index	not-generated
+alter_table_action :: alter_table_alter_column_drop_not_null	not-generated
+alter_table_action :: alter_table_alter_column_set_not_null	not-generated
+alter_table_action :: alter_table_alter_column_set_compression	covered	YDBAlterColumnGenerator.setCompression	column tables only
+alter_table_action :: alter_table_compact	partial	YDBMaintenanceGenerator.compact	row tables only
+alter_table_action :: alter_table_alter_column_set_default	not-generated
+alter_table_action :: alter_table_alter_column_drop_default	not-generated
+alter_table_action :: alter_table_alter_column_set_encoding	covered	YDBAlterColumnGenerator.setEncoding	column tables only
+alter_table_action :: alter_table_add_statistics	not-generated
+alter_table_action :: alter_table_drop_statistics	not-generated
+alter_table_action :: alter_table_rebuild_index	not-generated
+alter_table_add_column :: [COLUMN]	covered	YDBAlterColumnGenerator	always written
+alter_table_drop_column :: [COLUMN]	covered	YDBAlterColumnGenerator	always written
+alter_table_compact :: [with_compact_settings]	covered	YDBMaintenanceGenerator.compact	CASCADE, PARALLEL
+table_index :: [COVER LPAREN an_id_schema (COMMA an_id_schema)* RPAREN]	not-generated
+table_index :: [with_index_settings]	covered	YDBLocalIndexGenerator	false_positive_probability of bloom_filter
+table_index_type :: global_index	not-generated		no secondary indexes of row tables
+table_index_type :: local_index	covered	YDBLocalIndexGenerator
+table_index_type :: [USING index_subtype]	partial	YDBLocalIndexGenerator	bloom_filter, min_max; bloom_ngram_filter is written but disabled (NGRAM_INDEX_ENABLED = false)
+index_setting_value :: id_or_type	not-generated
+index_setting_value :: STRING_VALUE	not-generated
+index_setting_value :: integer	not-generated	YDBLocalIndexGenerator	ngram_size of bloom_ngram_filter, disabled
+index_setting_value :: bool_value	not-generated	YDBLocalIndexGenerator	case_sensitive of bloom_ngram_filter, disabled
+index_setting_value :: real	covered	YDBLocalIndexGenerator	false_positive_probability
+
+# DROP TABLE
+drop_table_stmt :: TABLE	covered	YDBProvider.createDatabase
+drop_table_stmt :: TABLESTORE	not-generated
+drop_table_stmt :: EXTERNAL TABLE	not-generated
+drop_table_stmt :: [IF EXISTS]	not-generated
+
+# ANALYZE
+analyze_table :: [LPAREN column_list RPAREN]	covered	YDBMaintenanceGenerator.analyze
+analyze_table :: [sample_clause]	covered	YDBMaintenanceGenerator.analyze	rarely; refused where sampling is switched off
